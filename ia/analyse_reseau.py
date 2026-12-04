@@ -370,7 +370,7 @@ def analyse():
 
 
 def tableau_c(nom, valeurs):
-    v = ", ".join("%.7gf" % x for x in np.ravel(valeurs))
+    v = ", ".join("%.8ef" % x for x in np.ravel(valeurs))   # ex. 1.00000000e+00f (toujours un vrai float en C)
     return "const float %s[%d] = {%s};\n" % (nom, np.size(valeurs), v)
 
 
@@ -393,9 +393,9 @@ def exporter(norm, mlp, cols, act, choix):
     texte += tableau_c("MOYENNE", norm.mean_) + tableau_c("ECART", norm.scale_)
     for i, (w, b) in enumerate(zip(mlp.coefs_, mlp.intercepts_)):
         texte += "// couche %d : %d -> %d  (poids rangés [entrée][sortie])\n" % (i + 1, w.shape[0], w.shape[1])
-        texte += tableau_c("W%d" % i, w) + tableau_c("B%d" % i, b)
-    texte += "const float* const POIDS[%d] = {%s};\n" % (len(mlp.coefs_), ", ".join("W%d" % i for i in range(len(mlp.coefs_))))
-    texte += "const float* const BIAIS[%d] = {%s};\n" % (len(mlp.coefs_), ", ".join("B%d" % i for i in range(len(mlp.coefs_))))
+        texte += tableau_c("POIDS_C%d" % i, w) + tableau_c("BIAIS_C%d" % i, b)
+    texte += "const float* const POIDS[%d] = {%s};\n" % (len(mlp.coefs_), ", ".join("POIDS_C%d" % i for i in range(len(mlp.coefs_))))
+    texte += "const float* const BIAIS[%d] = {%s};\n" % (len(mlp.coefs_), ", ".join("BIAIS_C%d" % i for i in range(len(mlp.coefs_))))
     os.makedirs(os.path.dirname(FICHIER_MODELE), exist_ok=True)
     with open(FICHIER_MODELE, "w", encoding="utf-8") as f:
         f.write(texte)
