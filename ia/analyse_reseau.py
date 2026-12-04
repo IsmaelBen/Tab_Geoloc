@@ -36,7 +36,7 @@ import sys, os, glob, time, math
 import numpy as np
 
 # ------------------------------------------------------------------ RÉGLAGES
-SEUIL_TRES_PROCHE = 1.0   # m : en dessous -> TRES PROCHE
+SEUIL_TRES_PROCHE = 1.25  # m : en dessous -> TRES PROCHE (0,5 m et 1 m)
 SEUIL_PROCHE      = 2.5   # m : en dessous -> PROCHE, au-dessus -> LOIN
 NIVEAUX = ["LOIN", "PROCHE", "TRES PROCHE"]
 
@@ -47,6 +47,12 @@ JEUX_ENTREES = {
     "4 infos + température":    ["det1", "rssi1", "det2", "rssi2", "temperature"],
     "4 infos + heure + temp.":  ["det1", "rssi1", "det2", "rssi2", "h_sin", "h_cos", "temperature"],
 }
+# Jeu d'entrées imposé pour le réseau final (None = le programme choisit le meilleur score).
+# On impose les 4 infos : pendant la collecte, l'heure et la température changeaient EN MÊME TEMPS que la
+# distance (distances faites dans l'ordre, Tab5 qui refroidit). Le réseau apprendrait "tard = loin",
+# ce qui est faux en utilisation réelle. Les autres jeux restent dans la comparaison, pour le montrer.
+ENTREES_RETENUES = "4 infos (det + RSSI)"
+
 # Les architectures comparées : neurones par couche cachée
 COUCHES = [(4,), (8,), (16,), (8, 8), (16, 8)]
 ACTIVATIONS = ["relu", "tanh"]
@@ -304,8 +310,9 @@ def analyse():
         os.path.join(DOSSIER_RESULTATS, "comparaison.csv"), sep=";", index=False, decimal=",")
 
     # ---- choix : meilleure précision ; à 1 point près, on préfère le réseau le plus petit
-    meilleur_score = res["precision_moy"].max()
-    candidats = res[res["precision_moy"] >= meilleur_score - 0.01].sort_values(["nb_parametres", "precision_moy"],
+    pool = res[res["entrees"] == ENTREES_RETENUES] if ENTREES_RETENUES else res
+    meilleur_score = pool["precision_moy"].max()
+    candidats = pool[pool["precision_moy"] >= meilleur_score - 0.01].sort_values(["nb_parametres", "precision_moy"],
                                                                                   ascending=[True, False])
     choix = candidats.iloc[0]
     cols = JEUX_ENTREES[choix["entrees"]]

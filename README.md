@@ -17,7 +17,7 @@ Projet SEE5 – ISTY (démarche SysML) · Formateur : M. LATRACHE
 | 3. Prototype Wi-Fi | 2 Tab5 en Wi-Fi : mesure du RSSI, interface « GPS rétro » | Fait |
 | 4. Balises BLE | 2 ESP32 qui émettent une trame iBeacon (ZONE et OBSTACLE) | Fait |
 | 5. Tab5 récepteur BLE | Bip « radar de recul », direction de l'obstacle (gyroscope), voix | Fait |
-| 6. IA : niveau de danger | Collecte de mesures dans la salle, analyse et entraînement d'un réseau de neurones, décision sur le Tab5 | En cours (mesures à faire) |
+| 6. IA : niveau de danger | Collecte de mesures dans la salle, analyse et entraînement d'un réseau de neurones, décision sur le Tab5 | Fait (4/12) : 85,9 % de bonnes décisions |
 
 ## Organisation du dépôt
 
@@ -43,7 +43,7 @@ Le réseau de neurones décide du **niveau de danger** : `LOIN`, `PROCHE` ou `TR
 **Entrées (4 informations, 2 par balise) :** balise détectée (1/0) et RSSI filtré.
 **Paramètres testés en plus :** l'heure (codée en sinus/cosinus) et la température.
 
-**Démarche « ad hoc » (environnement connu) :** on mesure dans la salle réelle à des distances connues de la balise OBSTACLE (0,5 / 1 / 1,5 / 2 / 2,5 / 3 / 3,5 / 4 m), puis le programme `analyse_reseau.py` :
+**Démarche « ad hoc » (environnement connu) :** on mesure dans la salle réelle à des distances connues de la balise OBSTACLE (0,5 / 1 / 1,5 / 2 / 2,5 / 3 / 3,5 / 4 m, 3 enregistrements chacune), puis le programme `analyse_reseau.py` :
 1. compare **40 configurations** (4 jeux d'entrées × 5 architectures × 2 activations) ;
 2. évalue chaque réseau sur des **enregistrements jamais vus** (validation croisée par enregistrement) ;
 3. garde le meilleur (le plus petit à précision égale) et l'exporte en C dans `ia/Tab5_IA/modele.h`.
@@ -62,11 +62,23 @@ Le calcul du réseau sur le Tab5 a été vérifié : mêmes probabilités qu'en 
 
 Prérequis : Arduino IDE 2 avec le paquet de cartes M5Stack (3.3.x), les bibliothèques M5Unified et M5GFX, et Python 3.
 
-### Résultats sur mesures simulées (en attendant les vraies mesures)
+### Résultats sur nos mesures (4 décembre 2026)
 
-![Comparaison des réseaux](ia/resultats_demo/comparaison.png)
+24 enregistrements de 15 s (8 distances × 3 tours) : 1 455 mesures. Niveaux : TRÈS PROCHE = 0,5 et 1 m, PROCHE = 1,5 et 2 m, LOIN = 2,5 à 4 m.
 
-Sur ces données simulées, ajouter l'heure ou la température fait **baisser** la précision : ces valeurs ne changent pas pendant un enregistrement, et le réseau finit par mémoriser les enregistrements au lieu d'apprendre le lien avec la distance. À confirmer avec les vraies mesures.
+| Jeu d'entrées | Meilleure précision |
+|---|---|
+| 4 infos (det + RSSI) | 85,9 % — **réseau retenu : 4 → 4 → 3, relu, 35 paramètres** |
+| 4 infos + heure | 88,0 % |
+| 4 infos + heure + température | 88,5 % |
+| 4 infos + température | 80,8 % |
+
+L'heure et la température semblent aider, mais c'est un **piège** : les distances ont été mesurées dans l'ordre (0,5 m → 4 m) et le Tab5 refroidissait pendant la collecte. Le réseau apprendrait « tard = loin » et « froid = loin », ce qui est faux en utilisation réelle. On garde donc les 4 infos seules.
+
+![Comparaison des réseaux](ia/resultats_reels/comparaison.png)
+![Matrice de confusion](ia/resultats_reels/matrice_confusion.png)
+
+Le réseau ne confond jamais LOIN et TRÈS PROCHE : ses erreurs portent sur des niveaux voisins.
 
 ## Limites connues
 
