@@ -236,6 +236,7 @@ int zone_demo = -1;       // capture : "ZONE 1" = affiché dans le couloir, "ZON
 const uint16_t FOND = RGB(14, 17, 22), PISTE = RGB(32, 38, 46), TEXTE = RGB(232, 236, 241), DOUX = RGB(125, 135, 148);
 const uint16_t TEINTE[3] = {RGB(79, 178, 134), RGB(233, 162, 59), RGB(229, 72, 77)};   // loin, proche, très proche
 const uint16_t TEINTE_PERDU = RGB(91, 101, 115);
+const uint16_t ZONE_FOND = RGB(20, 44, 78), ZONE_CLAIR = RGB(96, 164, 245);              // couleur du couloir (bleu)
 const char* MOT[3] = {"LOIN", "PROCHE", "OBSTACLE"};
 const char* DETAIL[3] = {"rien a moins de 2,5 m", "entre 1 et 2,5 m", "a moins de 1 m"};
 
@@ -270,12 +271,15 @@ void dessiner() {
   ecran.setTextColor(DOUX);
   ecran.drawString("T A B - G E O L O C", cx, 90);
   bool zone_affichee = (zone_demo >= 0) ? (zone_demo == 1) : dans_zone;
-  if (zone_affichee) {                             // étiquette discrète quand on est dans le couloir
-    const int lz = 300, hz = 52, yz = 150;
-    ecran.fillRoundRect(cx - lz / 2, yz, lz, hz, hz / 2, PISTE);
-    ecran.fillCircle(cx - lz / 2 + 32, yz + hz / 2, 7, TEINTE[0]);
-    ecran.setTextColor(TEXTE);
-    ecran.drawString("Dans le couloir", cx + 14, yz + hz / 2);
+  if (zone_affichee) {                             // grand bandeau bleu quand on est dans le couloir
+    const int lz = W - 100, hz = 190, yz = 130, rz = 28;
+    ecran.fillRoundRect(cx - lz / 2, yz, lz, hz, rz, ZONE_CLAIR);                // bord bleu
+    ecran.fillRoundRect(cx - lz / 2 + 4, yz + 4, lz - 8, hz - 8, rz - 4, ZONE_FOND);
+    texte_ajuste("DANS LE COULOIR", cx, yz + 78, lz - 80, 1.5f, TEXTE);
+    ecran.setFont(&fonts::FreeSans12pt7b);
+    ecran.setTextDatum(middle_center);
+    ecran.setTextColor(ZONE_CLAIR);
+    ecran.drawString("zone reperee  -  balise a moins de 4 m", cx, yz + 148);
   }
 
   // anneau : piste grise + arc coloré proportionnel à la proximité
