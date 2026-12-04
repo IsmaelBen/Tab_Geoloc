@@ -1,22 +1,16 @@
 /*
-  TAB-Géoloc – Tab5 : DÉCISION DU NIVEAU DE DANGER PAR RÉSEAU DE NEURONES
-  -----------------------------------------------------------------------
-  Carte        : "M5Tab5" (paquet M5Stack 3.3.x ou "esp32 by Espressif" 3.3.1 ou plus)
-  Bibliothèques: M5Unified >= 0.2.23, M5GFX >= 0.2.30
-  Fichiers à garder dans le MÊME dossier :
-    - modele.h : le réseau entraîné (créé par "python analyse_reseau.py analyse")
-    - voix.h   : les phrases en français
+  TAB-Géoloc – Tab5 : NIVEAU DE DANGER PAR RÉSEAU DE NEURONES  –  RENDU FINAL (interface sobre)
+  -------------------------------------------------------------------------------------------
+  Carte        : "M5Tab5" (paquet M5Stack 3.3.x)   Bibliothèques : M5Unified, M5GFX
+  Même dossier : modele.h (réseau entraîné) et voix.h (« Obstacle ! », « Signal perdu. »)
 
-  Toutes les 200 ms :
-    1. le Tab5 mesure les 4 infos : det1, rssi1 (balise ZONE), det2, rssi2 (balise OBSTACLE)
-       (+ heure et température si le réseau choisi les utilise)
-    2. le réseau de neurones calcule la probabilité de chaque niveau : LOIN / PROCHE / TRES PROCHE
-    3. on fait la moyenne sur 1 s (5 décisions) pour éviter que ça clignote
-    4. le Tab5 prévient l'usager :
-         LOIN        -> silence
-         PROCHE      -> bip moyen + « Attention, obstacle proche. »
-         TRES PROCHE -> bip rapide et fort + « Danger ! Obstacle très proche ! »
-  La voix attend au moins 4 s entre deux phrases, et 8 s avant de répéter la même.
+  Même calcul que le rendu 1 (4 infos -> réseau -> moyenne sur 1 s), présentation épurée :
+    - un anneau dont la couleur et le remplissage montrent la proximité
+    - un seul mot au centre : LOIN / PROCHE / OBSTACLE
+  Son :
+    LOIN        -> silence
+    PROCHE      -> bip lent
+    TRES PROCHE -> bip rapide + voix « Obstacle ! » (au plus toutes les 6 s)
   Toucher l'écran = couper / remettre le son.
 */
 #include <M5Unified.h>
@@ -39,7 +33,7 @@ const uint32_t PERIODE_MS = 200;
 const uint32_t PERTE_MS = 5000;                   // "Signal perdu" après 5 s sans aucune balise
 const int N_VOTE = 5;                             // moyenne des probabilités sur 5 décisions (1 s)
 const uint32_t PAUSE_VOIX_MS = 4000;
-const uint32_t REPETE_MEME_MS = 8000;
+const uint32_t REPETE_MEME_MS = 6000;
 const int CANAL_VOIX = 0, CANAL_BIP = 1;
 
 const char* NOM_NIVEAU[3] = {"LOIN", "PROCHE", "TRES PROCHE"};
@@ -197,8 +191,7 @@ int construire_entrees(float* x, const float* det, const float* rssi) {
 bool son = true;
 uint32_t dernier_bip = 0, derniere_voix = 0, derniere_meme = 0;
 int phrase_precedente = -1;
-const uint8_t* VOIX[3] = {nullptr, voix_proche, voix_danger};
-const size_t TAILLE_VOIX[3] = {0, sizeof(voix_proche), sizeof(voix_danger)};
+
 
 bool voix_en_cours() { return M5.Speaker.isPlaying(CANAL_VOIX); }
 
@@ -218,7 +211,7 @@ void bip_niveau(int niveau) {
   uint32_t intervalle = (niveau == 2) ? 180 : 700;
   if (millis() - dernier_bip < intervalle) return;
   dernier_bip = millis();
-  M5.Speaker.setChannelVolume(CANAL_BIP, niveau == 2 ? 255 : 150);
+  M5.Speaker.setChannelVolume(CANAL_BIP, niveau == 2 ? 230 : 120);
   M5.Speaker.tone(niveau == 2 ? 1800 : 900, 70, CANAL_BIP);
 }
 
@@ -229,60 +222,118 @@ float det_v[NB_BALISES], rssi_v[NB_BALISES], proba_moy[3] = {1, 0, 0};
 int niveau = 0;
 bool perdu = false;
 
-void dessiner() {
-  ecran.fillScreen(TFT_BLACK);
-  ecran.setTextDatum(top_center);
-  ecran.setTextSize(1);
-  ecran.setFont(&fonts::FreeSansBold12pt7b);
-  ecran.setTextColor(TFT_DARKGREY);
-  ecran.drawString("TAB-GEOLOC  -  RESEAU DE NEURONES", W / 2, 30);
+// --- palette sobre (fond sombre, une seule couleur forte selon le niveau)
+#define RGB(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
+const uint16_t FOND = RGB(14, 17, 22), PISTE = RGB(32, 38, 46), TEXTE = RGB(232, 236, 241), DOUX = RGB(125, 135, 148);
+const uint16_t TEINTE[3] = {RGB(79, 178, 134), RGB(233, 162, 59), RGB(229, 72, 77)};   // loin, proche, très proche
+const uint16_t TEINTE_PERDU = RGB(91, 101, 115);
+const char* MOT[3] = {"LOIN", "PROCHE", "OBSTACLE"};
+const char* DETAIL[3] = {"rien a moins de 2,5 m", "entre 1 et 2,5 m", "a moins de 1 m"};
 
-  // décision
-  uint16_t c = perdu ? TFT_DARKGREY : COULEUR_NIVEAU[niveau];
-  ecran.fillRoundRect(40, 100, W - 80, 260, 24, c);
+// arc de l'anneau : angle 0 = en haut, sens des aiguilles d'une montre
+void arc(int cx, int cy, int r0, int r1, float debut, float balayage, uint16_t c) {
+  if (balayage <= 0) return;
+  float a0 = debut - 90, a1 = debut - 90 + min(balayage, 359.9f);
+  if (a0 < 0) { a0 += 360; a1 += 360; }
+  if (a1 <= 360) ecran.fillArc(cx, cy, r0, r1, a0, a1, c);
+  else { ecran.fillArc(cx, cy, r0, r1, a0, 360, c); ecran.fillArc(cx, cy, r0, r1, 0, a1 - 360, c); }
+}
+
+// texte centré, agrandi au maximum sans dépasser la largeur donnée
+void texte_ajuste(const char* t, int x, int y, int largeur_max, float taille_max, uint16_t c) {
   ecran.setFont(&fonts::FreeSansBold24pt7b);
-  ecran.setTextSize(1.5f);
-  ecran.setTextColor(TFT_BLACK);
-  ecran.setTextDatum(middle_center);
-  ecran.drawString(perdu ? "SIGNAL PERDU" : NOM_NIVEAU[niveau], W / 2, 230);
-
-  // probabilités données par le réseau
   ecran.setTextSize(1.0f);
-  ecran.setFont(&fonts::FreeSans18pt7b);
-  ecran.setTextDatum(top_left);
-  ecran.setTextColor(TFT_WHITE);
-  ecran.drawString("Probabilites du reseau :", 40, 410);
-  for (int k = 0; k < 3; k++) {
-    int y = 470 + k * 80;
-    ecran.setTextColor(TFT_LIGHTGREY);
-    ecran.drawString(NOM_NIVEAU[k], 40, y + 8);
-    ecran.drawRect(270, y, W - 310, 50, TFT_DARKGREY);
-    ecran.fillRect(273, y + 3, (int)((W - 316) * proba_moy[k]), 44, COULEUR_NIVEAU[k]);
-    char p[12]; snprintf(p, sizeof(p), "%3.0f %%", 100 * proba_moy[k]);
-    ecran.setTextColor(TFT_WHITE);
-    ecran.drawString(p, W - 160, y + 8);
+  float taille = min(taille_max, (float)largeur_max / max(1, (int)ecran.textWidth(t)));
+  ecran.setTextSize(taille);
+  ecran.setTextColor(c);
+  ecran.setTextDatum(middle_center);
+  ecran.drawString(t, x, y);
+  ecran.setTextSize(1.0f);
+}
+
+void dessiner() {
+  const int cx = W / 2, cy = 600, R_EXT = 250, R_INT = 224;
+  ecran.fillScreen(FOND);
+
+  // en-tête discret
+  ecran.setFont(&fonts::FreeSans12pt7b);
+  ecran.setTextDatum(middle_center);
+  ecran.setTextColor(DOUX);
+  ecran.drawString("T A B - G E O L O C", cx, 90);
+
+  // anneau : piste grise + arc coloré proportionnel à la proximité
+  float proximite = constrain(0.5f * proba_moy[1] + proba_moy[2], 0.0f, 1.0f);
+  uint16_t c = perdu ? TEINTE_PERDU : TEINTE[niveau];
+  ecran.fillArc(cx, cy, R_INT, R_EXT, 0, 360, PISTE);
+  if (!perdu) arc(cx, cy, R_INT, R_EXT, 0, 18 + 342 * proximite, c);
+
+  // le mot au centre
+  if (perdu) {
+    texte_ajuste("SIGNAL", cx, cy - 40, 340, 1.5f, TEXTE);
+    texte_ajuste("PERDU", cx, cy + 40, 340, 1.5f, TEXTE);
+  } else {
+    texte_ajuste(MOT[niveau], cx, cy - 18, 360, 1.9f, niveau == 2 ? c : TEXTE);
+    ecran.setFont(&fonts::FreeSans12pt7b);
+    ecran.setTextColor(DOUX);
+    ecran.setTextDatum(middle_center);
+    ecran.drawString(DETAIL[niveau], cx, cy + 62);
   }
 
-  // entrées
-  ecran.setTextColor(TFT_LIGHTGREY);
-  char l[80];
-  snprintf(l, sizeof(l), "ZONE      det=%d  %6.1f dBm", (int)det_v[0], rssi_v[0]);
-  ecran.drawString(l, 40, 760);
-  snprintf(l, sizeof(l), "OBSTACLE  det=%d  %6.1f dBm", (int)det_v[1], rssi_v[1]);
-  ecran.drawString(l, 40, 815);
-  snprintf(l, sizeof(l), "Heure %.2f h   Temp. %.1f C", heure_decimale(), temperature());
-  ecran.drawString(l, 40, 870);
-
-  // description du réseau chargé
-  char r[80]; int pos = 0;
-  pos += snprintf(r + pos, sizeof(r) - pos, "Reseau : ");
-  for (int i = 0; i <= N_COUCHES; i++) pos += snprintf(r + pos, sizeof(r) - pos, i ? "-%d" : "%d", TAILLES[i]);
-  snprintf(r + pos, sizeof(r) - pos, "  (%s)", ACTIVATION_RELU ? "relu" : "tanh");
-  ecran.setTextColor(TFT_DARKGREY);
-  ecran.drawString(r, 40, 960);
+  // repère des 3 niveaux sous l'anneau
+  const int lb = 150, hb = 10, ecart_b = 24, x0 = cx - (3 * lb + 2 * ecart_b) / 2, yb = 940;
+  ecran.setFont(&fonts::FreeSans9pt7b);
   ecran.setTextDatum(top_center);
-  ecran.drawString(son ? "SON : OUI  (toucher l'ecran pour couper)" : "SON : COUPE  (toucher l'ecran)", W / 2, H - 70);
+  const char* NOMS[3] = {"LOIN", "PROCHE", "TRES PROCHE"};
+  for (int k = 0; k < 3; k++) {
+    int x = x0 + k * (lb + ecart_b);
+    bool actif = !perdu && k == niveau;
+    ecran.fillRoundRect(x, yb, lb, hb, hb / 2, actif ? TEINTE[k] : PISTE);
+    ecran.setTextColor(actif ? TEXTE : DOUX);
+    ecran.drawString(NOMS[k], x + lb / 2, yb + 22);
+  }
+
+  // pied de page : état des balises et du son
+  ecran.drawFastHLine(60, H - 150, W - 120, PISTE);
+  ecran.setFont(&fonts::FreeSans12pt7b);
+  ecran.setTextDatum(middle_left);
+  const char* BAL[2] = {"Zone", "Obstacle"};
+  int x = 70;
+  for (int i = 0; i < NB_BALISES; i++) {
+    ecran.fillCircle(x + 8, H - 100, 8, det_v[i] > 0 ? TEINTE[0] : TEINTE_PERDU);
+    ecran.setTextColor(det_v[i] > 0 ? TEXTE : DOUX);
+    ecran.drawString(BAL[i], x + 26, H - 100);
+    x += 26 + ecran.textWidth(BAL[i]) + 44;
+  }
+  ecran.setTextDatum(middle_right);
+  ecran.setTextColor(son ? TEXTE : DOUX);
+  ecran.drawString(son ? "Son actif" : "Son coupe", W - 70, H - 100);
   ecran.pushSprite(0, 0);
+}
+
+// ============================================================ CAPTURES D'ÉCRAN (pour la présentation)
+// Le PC envoie "CAPTURE" : le Tab5 renvoie l'image de son écran par le câble USB.
+// Le PC envoie "DEMO 0", "DEMO 1" ou "DEMO 2" : le niveau affiché est imposé (LOIN, PROCHE, TRES PROCHE),
+// sans son, le temps de faire la capture. "DEMO -1" : retour au fonctionnement normal.
+int niveau_demo = -1;
+
+void envoyer_ecran() {
+  const uint8_t* p = (const uint8_t*)ecran.getBuffer();
+  size_t n = (size_t)W * H * 2, envoye = 0;
+  Serial.printf("IMG %d %d\n", W, H);
+  Serial.flush();
+  while (envoye < n) envoye += Serial.write(p + envoye, min((size_t)4096, n - envoye));
+  Serial.flush();
+  Serial.println();
+  Serial.println("FIN IMG");
+}
+
+void lire_commandes() {
+  if (!Serial.available()) return;
+  String c = Serial.readStringUntil('\n');
+  c.trim();
+  if (c == "CAPTURE") envoyer_ecran();
+  else if (c == "QUI") Serial.println("# QUI Tab5_IA_v2");
+  else if (c.startsWith("DEMO ")) niveau_demo = c.substring(5).toInt();
 }
 
 // ============================================================ SETUP / LOOP
@@ -321,6 +372,7 @@ uint32_t dernier = 0, dernier_dessin = 0, dernier_controle = 0;
 
 void loop() {
   M5.update();
+  lire_commandes();
   lire_balises();
 
   if (millis() - dernier >= PERIODE_MS) {
@@ -351,17 +403,23 @@ void loop() {
     if (det_v[0] > 0 || det_v[1] > 0) { derniere_balise = millis(); deja_perdu = false; }
     perdu = derniere_balise && (millis() - derniere_balise > PERTE_MS);
     if (perdu) niveau = 0;
+    if (niveau_demo >= 0 && niveau_demo <= 2) {     // capture : niveau imposé, probabilités typiques
+      const float P[3][3] = {{0.92f, 0.07f, 0.01f}, {0.10f, 0.84f, 0.06f}, {0.01f, 0.09f, 0.90f}};
+      niveau = niveau_demo; perdu = false;
+      for (int k = 0; k < 3; k++) proba_moy[k] = P[niveau][k];
+    }
 
     // 4) voix : quand le danger augmente, puis rappel régulier tant qu'il dure
-    if (perdu && !deja_perdu) { deja_perdu = true; jouer(voix_perdu, sizeof(voix_perdu), 3, true); }
-    else if (!perdu && niveau > 0) jouer(VOIX[niveau], TAILLE_VOIX[niveau], niveau, false);
+    if (niveau_demo >= 0) { /* pas de son pendant une capture */ }
+    else if (perdu && !deja_perdu) { deja_perdu = true; jouer(voix_perdu, sizeof(voix_perdu), 3, true); }
+    else if (!perdu && niveau == 2) jouer(voix_obstacle, sizeof(voix_obstacle), 2, false);   // « Obstacle ! »
     if (niveau != ancien) Serial.printf("# niveau : %s -> %s\n", NOM_NIVEAU[ancien], NOM_NIVEAU[niveau]);
 
     Serial.printf("%lu;%d;%.1f;%d;%.1f;%.3f;%.3f;%.3f;%s\n", (unsigned long)millis(), (int)det_v[0], rssi_v[0],
                   (int)det_v[1], rssi_v[1], proba_moy[0], proba_moy[1], proba_moy[2], NOM_NIVEAU[niveau]);
   }
 
-  bip_niveau(perdu ? 0 : niveau);   // le bip indique le niveau en continu
+  bip_niveau((perdu || niveau_demo >= 0) ? 0 : niveau);   // le bip indique le niveau en continu
 
   if (M5.Touch.getCount() > 0 && M5.Touch.getDetail().wasPressed()) {
     son = !son;

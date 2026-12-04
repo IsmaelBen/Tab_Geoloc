@@ -59,7 +59,8 @@ ACTIVATIONS = ["relu", "tanh"]
 
 DOSSIER_MESURES = "mesures"
 DOSSIER_RESULTATS = "resultats"
-FICHIER_MODELE = os.path.join("Tab5_IA", "modele.h")
+FICHIERS_MODELE = [os.path.join("Tab5_IA_v1", "modele.h"), os.path.join("Tab5_IA_v2", "modele.h")]   # rendu 1 et rendu final
+FICHIER_MODELE = FICHIERS_MODELE[0]
 COLONNES = ["session", "temps_ms", "distance_m", "det1", "rssi1", "det2", "rssi2", "heure", "temperature"]
 
 
@@ -150,6 +151,63 @@ def televerser(dossier_sketch):
     time.sleep(1)
     capture_ecran("televersement_%s_%s" % (os.path.basename(os.path.normpath(dossier_sketch)), "ok" if r.returncode == 0 else "echec"))
     sys.exit(r.returncode)
+
+
+# ================================================================== 0 bis) CAPTURES DE L'ÉCRAN DU TAB5
+def image_rgb565(donnees, w, h):
+    """Convertit l'image envoyée par le Tab5 (RGB565, octets inversés) en image PNG."""
+    from PIL import Image
+    v = np.frombuffer(donnees, dtype=">u2").reshape(h, w).astype(np.uint32)
+    rgb = np.dstack([((v >> 11) & 31) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31]).astype(np.uint8)
+    return Image.fromarray(rgb, "RGB")
+
+
+def ecrans():
+    """Demande au Tab5 l'image de son écran. Avec le programme IA : une capture par niveau (LOIN, PROCHE,
+    TRES PROCHE, niveau imposé le temps de la capture) puis une capture en fonctionnement réel."""
+    import serial
+    port = trouver_port()
+    os.makedirs(DOSSIER_CAPTURES, exist_ok=True)
+    with serial.Serial(port, 115200, timeout=5) as s:
+        time.sleep(2)
+        s.reset_input_buffer()
+        s.write(b"QUI\n")
+        programme, t0 = None, time.time()
+        while time.time() - t0 < 5 and not programme:
+            l = s.readline().decode("utf-8", "ignore").strip()
+            if l.startswith("# QUI "):
+                programme = l[6:]
+        if not programme:
+            sys.exit("Le programme du Tab5 ne répond pas (version sans capture d'écran ?)")
+        print("Programme sur le Tab5 : %s" % programme)
+        etats = [(None, "ecran")]
+        if programme.startswith("Tab5_IA"):
+            etats = [(0, "loin"), (1, "proche"), (2, "tres_proche"), (-1, "reel")]
+        for niveau, nom in etats:
+            if niveau is not None:
+                s.write(b"DEMO %d\n" % niveau)
+                time.sleep(1.5)                       # le temps que l'écran soit redessiné
+            s.reset_input_buffer()
+            s.write(b"CAPTURE\n")
+            t0 = time.time()
+            while True:
+                l = s.readline().decode("ascii", "ignore").strip()
+                if l.startswith("IMG "):
+                    w, h = map(int, l.split()[1:3])
+                    break
+                if time.time() - t0 > 15:
+                    sys.exit("Pas de réponse du Tab5 à la demande de capture.")
+            besoin, donnees = w * h * 2, b""
+            while len(donnees) < besoin:
+                morceau = s.read(besoin - len(donnees))
+                if not morceau:
+                    sys.exit("Image incomplète (%d / %d octets)." % (len(donnees), besoin))
+                donnees += morceau
+            chemin = os.path.join(DOSSIER_CAPTURES, "tab5_%s_%s.png" % (programme, nom))
+            image_rgb565(donnees, w, h).save(chemin)
+            print("  capture enregistrée : %s" % chemin)
+        if len(etats) > 1:
+            s.write(b"DEMO -1\n")                    # retour au fonctionnement normal
 
 
 # ================================================================== 1) CAPTURE
@@ -364,7 +422,7 @@ def analyse():
           % (choix["entrees"], couches, act, choix["nb_parametres"]))
     print("Précision sur des enregistrements jamais vus : %.1f %% (± %.1f)" % (100 * choix["precision_moy"], 100 * choix["precision_ecart"]))
     print("Fichiers créés : %s/comparaison.csv, comparaison.png, matrice_confusion.png, courbe_apprentissage.png" % DOSSIER_RESULTATS)
-    print("                 %s  (déjà à côté de Tab5_IA.ino)" % FICHIER_MODELE)
+    print("                 %s  (rendu 1 et rendu final)" % ", ".join(FICHIERS_MODELE))
     time.sleep(0.5)
     capture_ecran("analyse_reseau_resultats")
 
@@ -396,9 +454,10 @@ def exporter(norm, mlp, cols, act, choix):
         texte += tableau_c("POIDS_C%d" % i, w) + tableau_c("BIAIS_C%d" % i, b)
     texte += "const float* const POIDS[%d] = {%s};\n" % (len(mlp.coefs_), ", ".join("POIDS_C%d" % i for i in range(len(mlp.coefs_))))
     texte += "const float* const BIAIS[%d] = {%s};\n" % (len(mlp.coefs_), ", ".join("BIAIS_C%d" % i for i in range(len(mlp.coefs_))))
-    os.makedirs(os.path.dirname(FICHIER_MODELE), exist_ok=True)
-    with open(FICHIER_MODELE, "w", encoding="utf-8") as f:
-        f.write(texte)
+    for chemin in FICHIERS_MODELE:
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write(texte)
 
 
 # ================================================================== MAIN
@@ -408,6 +467,8 @@ if __name__ == "__main__":
         televerser(sys.argv[2])
     elif len(sys.argv) >= 4 and sys.argv[1] == "capture":
         capture(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "ecrans":
+        ecrans()
     elif len(sys.argv) >= 2 and sys.argv[1] == "demo":
         demo()
     elif len(sys.argv) >= 2 and sys.argv[1] == "analyse":
