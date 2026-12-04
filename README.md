@@ -44,9 +44,9 @@ Le réseau de neurones décide du **niveau de danger** : `LOIN`, `PROCHE` ou `TR
 **Paramètres testés en plus :** l'heure (codée en sinus/cosinus) et la température.
 
 **Démarche « ad hoc » (environnement connu) :** on mesure dans la salle réelle à des distances connues de la balise OBSTACLE (0,5 / 1 / 1,5 / 2 / 2,5 / 3 / 3,5 / 4 m, 3 enregistrements chacune), puis le programme `analyse_reseau.py` :
-1. compare **40 configurations** (4 jeux d'entrées × 5 architectures × 2 activations) ;
+1. compare **50 configurations** (5 jeux d'entrées × 5 architectures × 2 activations) ;
 2. évalue chaque réseau sur des **enregistrements jamais vus** (validation croisée par enregistrement) ;
-3. garde le meilleur (le plus petit à précision égale) et l'exporte en C dans `modele.h` (copié dans `ia/Tab5_IA_v1/` et `ia/Tab5_IA_v2/`).
+3. garde le meilleur (le plus petit à précision égale) et l'exporte en C dans `ia/Tab5_IA_v2/modele.h` (le rendu 1 garde son ancien modèle à 4 infos).
 
 Le calcul du réseau sur le Tab5 a été vérifié : mêmes probabilités qu'en Python (écart < 0,000002).
 
@@ -70,12 +70,24 @@ Prérequis : Arduino IDE 2 avec le paquet de cartes M5Stack (3.3.x), les bibliot
 
 | Jeu d'entrées | Meilleure précision |
 |---|---|
-| 4 infos (det + RSSI) | 85,9 % — **réseau retenu : 4 → 4 → 3, relu, 35 paramètres** |
+| Balise obstacle seule (det + RSSI) | 85,6 % — **réseau retenu (rendu final) : 2 → 8 → 8 → 3, relu, 123 paramètres, 84,6 %** |
+| 4 infos (det + RSSI) | 85,9 % — réseau du rendu 1 : 4 → 4 → 3, relu, 35 paramètres |
 | 4 infos + heure | 88,0 % |
 | 4 infos + heure + température | 88,5 % |
 | 4 infos + température | 80,8 % |
 
 L'heure et la température semblent aider, mais c'est un **piège** : les distances ont été mesurées dans l'ordre (0,5 m → 4 m) et le Tab5 refroidissait pendant la collecte. Le réseau apprendrait « tard = loin » et « froid = loin », ce qui est faux en utilisation réelle. On garde donc les 4 infos seules.
+
+**Pourquoi le rendu final n'utilise plus la balise ZONE dans le réseau :** pendant la collecte la balise ZONE ne bougeait pas, et le réseau à 4 infos s'est servi de son RSSI. Testé hors des valeurs apprises, il répondait « TRÈS PROCHE » dès qu'on s'approchait de la balise ZONE, et « LOIN » si elle n'était pas captée, même collé à l'obstacle. Comme la balise ZONE sert maintenant à repérer le couloir, le réseau ne garde que la balise OBSTACLE (−0,3 point seulement) ; les 2 infos de la balise ZONE servent à la détection de zone.
+
+### Détection de la zone (couloir)
+
+La balise ZONE est placée dans le couloir. On réutilise les mêmes mesures : on est **dans le couloir à moins de 4 m** de la balise (la plus grande distance mesurée).
+- entrée si le RSSI de la balise ZONE dépasse le **RSSI médian mesuré à 4 m (−50,6 dBm)** ;
+- sortie s'il passe sous **−53,7 dBm** (5 % des mesures à 4 m) : les deux seuils évitent les annonces en boucle à la limite ;
+- le changement doit durer **2 s** avant d'être annoncé.
+
+Pas de bip pour la zone, seulement la voix : « Vous êtes dans le couloir. » à l'entrée, « Vous n'êtes plus dans le couloir. » à la sortie. Les seuils sont recalculés par `analyse_reseau.py` et écrits dans `modele.h`.
 
 ![Comparaison des réseaux](ia/resultats_reels/comparaison.png)
 ![Matrice de confusion](ia/resultats_reels/matrice_confusion.png)
