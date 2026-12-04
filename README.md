@@ -43,7 +43,7 @@ Le réseau de neurones décide du **niveau de danger** : `LOIN`, `PROCHE` ou `TR
 **Entrées (4 informations, 2 par balise) :** balise détectée (1/0) et RSSI filtré.
 **Paramètres testés en plus :** l'heure (codée en sinus/cosinus) et la température.
 
-**Démarche « ad hoc » (environnement connu) :** on mesure dans la salle réelle à des distances connues de la balise OBSTACLE, puis le programme `analyse_reseau.py` :
+**Démarche « ad hoc » (environnement connu) :** on mesure dans la salle réelle à des distances connues de la balise OBSTACLE (0,5 / 1 / 1,5 / 2 / 2,5 / 3,5 / 4 m), puis le programme `analyse_reseau.py` :
 1. compare **40 configurations** (4 jeux d'entrées × 5 architectures × 2 activations) ;
 2. évalue chaque réseau sur des **enregistrements jamais vus** (validation croisée par enregistrement) ;
 3. garde le meilleur (le plus petit à précision égale) et l'exporte en C dans `ia/Tab5_IA/modele.h`.

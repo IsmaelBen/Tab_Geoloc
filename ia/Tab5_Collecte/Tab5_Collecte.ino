@@ -5,7 +5,7 @@
   Bibliothèques: M5Unified >= 0.2.23, M5GFX >= 0.2.30
 
   Principe (environnement connu = "ad hoc") :
-    1. On marque au sol des distances par rapport à la balise OBSTACLE (0,5 m, 1 m, 1,5 m ... 8 m).
+    1. On marque au sol des distances par rapport à la balise OBSTACLE (0,5 / 1 / 1,5 / 2 / 2,5 / 3,5 / 4 m).
     2. On se place sur une marque avec le Tab5 porté sur le torse, on touche le bouton de cette distance.
     3. Le Tab5 enregistre pendant 15 s (5 mesures par seconde) :
          det1, rssi1 (balise ZONE), det2, rssi2 (balise OBSTACLE), heure, température
@@ -33,9 +33,9 @@ const float RSSI_ABSENT = -100.0f;                // valeur mise quand la balise
 const uint32_t PERIODE_MS = 200;                  // 5 mesures par seconde
 const uint32_t DUREE_ENREG_MS = 15000;            // 15 s par enregistrement
 
-const int NB_DIST = 9;
-const float DISTANCES[NB_DIST] = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 99.0f};   // 99 = hors de portée
-const char* ETIQ[NB_DIST] = {"0,5 m", "1 m", "1,5 m", "2 m", "3 m", "4 m", "6 m", "8 m", "HORS"};
+const int NB_DIST = 7;
+const float DISTANCES[NB_DIST] = {0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.5f, 4.0f};
+const char* ETIQ[NB_DIST] = {"0,5 m", "1 m", "1,5 m", "2 m", "2,5 m", "3,5 m", "4 m"};
 
 // ============================================================ BLUETOOTH (même code que Tab5_IA)
 portMUX_TYPE verrou = portMUX_INITIALIZER_UNLOCKED;
@@ -240,7 +240,7 @@ void dessiner() {
     ecran.setFont(&fonts::FreeSansBold24pt7b);
     for (int k = 0; k < NB_DIST; k++) {
       int x = GX + (k % 3) * (BW + ECART_BTN), y = GY + (k / 3) * (BH + ECART_BTN);
-      ecran.fillRoundRect(x, y, BW, BH, 18, k == NB_DIST - 1 ? 0x4208 : 0x1A69);
+      ecran.fillRoundRect(x, y, BW, BH, 18, 0x1A69);
       ecran.setTextColor(TFT_WHITE);
       ecran.setTextDatum(middle_center);
       ecran.drawString(ETIQ[k], x + BW / 2, y + BH / 2);
