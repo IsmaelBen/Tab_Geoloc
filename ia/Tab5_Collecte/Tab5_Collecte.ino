@@ -257,6 +257,18 @@ int bouton_touche(int tx, int ty) {
   return -1;
 }
 
+// capture d'écran pour la présentation : le PC envoie "CAPTURE", le Tab5 renvoie l'image de son écran
+void envoyer_ecran() {
+  const uint8_t* p = (const uint8_t*)ecran.getBuffer();
+  size_t n = (size_t)W * H * 2, envoye = 0;
+  Serial.printf("IMG %d %d\n", W, H);
+  Serial.flush();
+  while (envoye < n) envoye += Serial.write(p + envoye, min((size_t)4096, n - envoye));
+  Serial.flush();
+  Serial.println();
+  Serial.println("FIN IMG");
+}
+
 // ============================================================ SETUP / LOOP
 BLEScan* scan;
 
@@ -299,6 +311,8 @@ void loop() {
     String cmd = Serial.readStringUntil('\n');
     cmd.trim();
     if (cmd == "ENVOI") envoyer_memoire();
+    else if (cmd == "CAPTURE") envoyer_ecran();
+    else if (cmd == "QUI") Serial.println("# QUI Tab5_Collecte");
   }
 
   // toucher un bouton = démarrer un enregistrement de 15 s

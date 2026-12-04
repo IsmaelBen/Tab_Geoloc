@@ -46,7 +46,7 @@ Le réseau de neurones décide du **niveau de danger** : `LOIN`, `PROCHE` ou `TR
 **Démarche « ad hoc » (environnement connu) :** on mesure dans la salle réelle à des distances connues de la balise OBSTACLE (0,5 / 1 / 1,5 / 2 / 2,5 / 3 / 3,5 / 4 m, 3 enregistrements chacune), puis le programme `analyse_reseau.py` :
 1. compare **40 configurations** (4 jeux d'entrées × 5 architectures × 2 activations) ;
 2. évalue chaque réseau sur des **enregistrements jamais vus** (validation croisée par enregistrement) ;
-3. garde le meilleur (le plus petit à précision égale) et l'exporte en C dans `ia/Tab5_IA/modele.h`.
+3. garde le meilleur (le plus petit à précision égale) et l'exporte en C dans `modele.h` (copié dans `ia/Tab5_IA_v1/` et `ia/Tab5_IA_v2/`).
 
 Le calcul du réseau sur le Tab5 a été vérifié : mêmes probabilités qu'en Python (écart < 0,000002).
 
@@ -58,7 +58,9 @@ Le calcul du réseau sur le Tab5 a été vérifié : mêmes probabilités qu'en 
 | `1_envoyer_collecte_sur_Tab5.bat` | compile et envoie le programme de collecte sur le Tab5 |
 | `2_enregistrer_mesures.bat` | récupère les mesures gardées dans la mémoire du Tab5 (on peut le débrancher pour mesurer) |
 | `3_entrainer_reseau.bat` | compare les réseaux, entraîne le meilleur, crée `modele.h` et les graphiques |
-| `4_envoyer_IA_sur_Tab5.bat` | envoie le programme IA (avec le nouveau modèle) sur le Tab5 |
+| `4_envoyer_IA_rendu1_sur_Tab5.bat` | envoie le rendu 1 (version de test avec les probabilités) |
+| `5_envoyer_IA_finale_sur_Tab5.bat` | envoie le rendu final (interface sobre + voix « Obstacle ! ») |
+| `6_captures_ecran_Tab5.bat` | enregistre une image de l'écran du Tab5 (dossier `captures/`) |
 
 Prérequis : Arduino IDE 2 avec le paquet de cartes M5Stack (3.3.x), les bibliothèques M5Unified et M5GFX, et Python 3.
 
@@ -79,6 +81,17 @@ L'heure et la température semblent aider, mais c'est un **piège** : les distan
 ![Matrice de confusion](ia/resultats_reels/matrice_confusion.png)
 
 Le réseau ne confond jamais LOIN et TRÈS PROCHE : ses erreurs portent sur des niveaux voisins.
+
+### Les interfaces du Tab5
+
+| Prise de données | Rendu 1 (test) | Rendu final |
+|---|---|---|
+| ![Collecte](docs/captures_tab5/tab5_Tab5_Collecte_ecran.png) | ![Rendu 1](docs/captures_tab5/tab5_Tab5_IA_v1_proche.png) | ![Rendu final](docs/captures_tab5/tab5_Tab5_IA_v2_tres_proche.png) |
+
+- **Rendu 1** : affiche le niveau et les probabilités du réseau, voix « Attention, obstacle proche » / « Danger ! Obstacle très proche ! ».
+- **Rendu final** : écran épuré (anneau qui se remplit avec la proximité), bip qui s'accélère et voix « Obstacle ! » seulement en TRÈS PROCHE.
+
+Toutes les captures (LOIN / PROCHE / TRÈS PROCHE pour chaque rendu) sont dans `docs/captures_tab5/`.
 
 ## Limites connues
 
