@@ -4,7 +4,7 @@ Aide au déplacement pour personne aveugle, avec un **M5Stack Tab5** porté sur 
 Le Tab5 écoute les balises, décide par **réseau de neurones** si un obstacle est LOIN, PROCHE ou TRÈS PROCHE, repère la **zone** où se trouve l'usager (un couloir pour nos essais) et le prévient par des **bips** et une **voix**.
 
 Projet SEE5 – ISTY (démarche SysML) · Formateur : M. LATRACHE
-Équipe : **Samy SERRAKH**, **Ismaël BENREZZOUG**, **Steffy ANNICK**
+Équipe : **Samy SERRAKH**, **Ismaël BENREZZOUG**, **Steffy ANNICK** (supervision web)
 
 | Démo obstacle | Démo couloir |
 |---|---|
@@ -181,7 +181,7 @@ Voir le guide [TROUBLESHOOTING.md](TROUBLESHOOTING.md) : branchement et téléve
 ## Organisation du dépôt
 
 ```
-README.md            ce fichier (présentation : docs/presentation/TAB-Geoloc_Presentation.pptx)
+README.md            ce fichier (rapport : docs/rapport/, présentation : docs/presentation/)
 TROUBLESHOOTING.md   guide de dépannage
 docs/                fiche projet SysML, spécifications radio, schémas d'architecture, photos, captures, vidéos
 balises/             codes des 2 balises BLE (ESP32) : ZONE et OBSTACLE
