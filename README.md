@@ -181,7 +181,7 @@ Voir le guide [TROUBLESHOOTING.md](TROUBLESHOOTING.md) : branchement et téléve
 ## Organisation du dépôt
 
 ```
-README.md            ce fichier
+README.md            ce fichier (présentation : docs/presentation/TAB-Geoloc_Presentation.pptx)
 TROUBLESHOOTING.md   guide de dépannage
 docs/                fiche projet SysML, spécifications radio, schémas d'architecture, photos, captures, vidéos
 balises/             codes des 2 balises BLE (ESP32) : ZONE et OBSTACLE
