@@ -1,0 +1,33 @@
+digraph G {
+  graph [rankdir=LR, ratio=auto, fontname="Helvetica", bgcolor="white", pad=0.3, nodesep=0.45, ranksep=0.9, label="Architecture matérielle (hardware) – TAB-Géoloc", labelloc=t, fontsize=20];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, color="#5B6573", fillcolor="#F4F6F9", penwidth=1.3];
+  edge [fontname="Helvetica", fontsize=10, color="#5B6573"];
+
+  subgraph cluster_bal {
+    label="Balises BLE (fixes)"; style="rounded,dashed"; color="#9AA5B1"; fontsize=13;
+    zone [label=<<b>Balise ZONE</b><br/>ESP-32 (ESP32-WROOM-32E)<br/>antenne PCB intégrée<br/>placée dans le couloir>, fillcolor="#E3EEFC", color="#2F6FB3"];
+    obst [label=<<b>Balise OBSTACLE</b><br/>ESP-32U (ESP32-WROOM-32UE)<br/>sur l'obstacle>, fillcolor="#FDECEC", color="#C8414A"];
+    ant  [label=<Antenne externe 2,4 GHz<br/>câble U.FL → SMA>, shape=box];
+    alimz [label=<Alim. 5 V<br/>micro-USB (batterie / PC)>, fillcolor="#FFFFFF"];
+    alimo [label=<Alim. 5 V<br/>USB-C (batterie / PC)>, fillcolor="#FFFFFF"];
+    alimz -> zone; alimo -> obst; obst -> ant [dir=both, label="U.FL"];
+  }
+
+  subgraph cluster_tab {
+    label="M5Stack Tab5 (porté par l'usager)"; style="rounded"; color="#4FB286"; fontsize=13;
+    c6 [label=<<b>ESP32-C6</b><br/>radio BLE 5<br/>scan passif (n'émet pas)>, fillcolor="#E6F5EE", color="#2E8B64"];
+    p4 [label=<<b>ESP32-P4</b><br/>filtrage RSSI, réseau de neurones,<br/>détection couloir, décisions>, fillcolor="#E6F5EE", color="#2E8B64"];
+    ecr [label=<Écran tactile 5"<br/>720 × 1280>];
+    hp  [label=<Haut-parleur<br/>bips + voix>];
+    mem [label=<Mémoire flash<br/>(LittleFS : mesures)>];
+    bat [label=<Batterie NP-F550<br/>ou USB-C 5 V>, fillcolor="#FFFFFF"];
+    c6 -> p4 [dir=both, label="SDIO"];
+    p4 -> ecr; p4 -> hp; p4 -> mem [dir=both]; bat -> p4 [label="alim."];
+  }
+  pc [label=<<b>PC</b> (développement)<br/>Arduino IDE / arduino-cli<br/>Python (analyse_reseau.py)>, fillcolor="#FFF7E6", color="#C98A1B"];
+
+  zone -> c6 [label="BLE iBeacon 2,4 GHz\n+3 dBm, toutes les 100 ms\nmajor = 1 (zone)", color="#2F6FB3", fontcolor="#2F6FB3", style=bold];
+  ant  -> c6 [label="BLE iBeacon 2,4 GHz\n+3 dBm, toutes les 100 ms\nmajor = 2 (obstacle)", color="#C8414A", fontcolor="#C8414A", style=bold];
+  pc -> p4 [xlabel="USB-C : programme, mesures, captures", style=dashed, dir=both, constraint=false];
+  alimz -> pc [style=invis];
+}

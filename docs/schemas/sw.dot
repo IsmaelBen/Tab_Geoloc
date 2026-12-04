@@ -1,0 +1,30 @@
+digraph G {
+  graph [rankdir=TB, fontname="Helvetica", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.45, label="Architecture logicielle (software) – TAB-Géoloc", labelloc=t, fontsize=20, newrank=true];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#5B6573", fillcolor="#F4F6F9", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#5B6573"];
+
+  subgraph cluster_b { label="Balises ESP32 (Arduino, .ino)"; style=rounded; color="#9AA5B1"; fontsize=12;
+    b1 [label="Init BLE, puissance +3 dBm"]; b2 [label="Trame iBeacon : UUID projet\nmajor = type (1 zone / 2 obstacle), minor = n°"]; b3 [label="Annonce non connectable\ntoutes les 100 ms"];
+    b1 -> b2 -> b3; }
+
+  subgraph cluster_c { label="1. Tab5_Collecte.ino (prise de données)"; style=rounded; color="#2F6FB3"; fontsize=12;
+    c1 [label="Scan BLE passif\n(filtre UUID / major / minor)"]; c2 [label="Filtre RSSI : médiane de 5\n+ lissage (EMA 0,3)"]; c3 [label="Bouton distance (0,5 → 4 m)\nenregistrement 15 s"]; c4 [label="mesures.csv\n(mémoire LittleFS)"];
+    c1 -> c2 -> c3 -> c4; }
+
+  subgraph cluster_p { label="2. PC : analyse_reseau.py (Python, scikit-learn)"; style=rounded; color="#C98A1B"; fontsize=12;
+    p1 [label="Récupération des mesures\n(USB, commande ENVOI)"]; p2 [label="Comparaison de 50 réseaux\n5 jeux d'entrées × 5 tailles × 2 activations"]; p3 [label="Validation croisée\npar enregistrement"]; p4 [label="Export C : modele.h\n(poids + seuils du couloir)\n+ graphiques"];
+    p1 -> p2 -> p3 -> p4; }
+
+  subgraph cluster_i { label="3. Tab5_IA_v2.ino (rendu final)"; style=rounded; color="#2E8B64"; fontsize=12;
+    i1 [label="Scan BLE + filtre RSSI\n(toutes les 200 ms)"];
+    i2 [label="Balise OBSTACLE\ndét. + RSSI → réseau 2 → 8 → 8 → 3\nmoyenne sur 1 s", fillcolor="#FDECEC"];
+    i3 [label="Balise ZONE\nRSSI ≥ −50,6 dBm (entrée) / < −53,7 dBm (sortie)\nconfirmation 2 s", fillcolor="#E3EEFC"];
+    i4 [label="LOIN / PROCHE / TRÈS PROCHE"]; i5 [label="Dans / hors du couloir"];
+    i6 [label="Sorties : écran (anneau, bandeau),\nbip (lent / rapide),\nvoix « Obstacle ! », « Vous êtes dans le couloir »", fillcolor="#E6F5EE"];
+    i1 -> i2 -> i4 -> i6; i1 -> i3 -> i5 -> i6; }
+
+  b3 -> c1 [label="radio BLE", style=dashed];
+  c4 -> p1 [label="USB"];
+  p4 -> i2 [label="compilé dans\nle programme"];
+  b3 -> i1 [label="radio BLE", style=dashed];
+}
