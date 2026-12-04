@@ -2,15 +2,19 @@
   TAB-Géoloc – Tab5 : NIVEAU DE DANGER PAR RÉSEAU DE NEURONES  –  RENDU FINAL (interface sobre)
   -------------------------------------------------------------------------------------------
   Carte        : "M5Tab5" (paquet M5Stack 3.3.x)   Bibliothèques : M5Unified, M5GFX
-  Même dossier : modele.h (réseau entraîné) et voix.h (« Obstacle ! », « Signal perdu. »)
+  Même dossier : modele.h (réseau entraîné + seuils de zone) et voix.h (phrases)
 
-  Même calcul que le rendu 1 (4 infos -> réseau -> moyenne sur 1 s), présentation épurée :
+  Balise OBSTACLE (det + RSSI) -> réseau de neurones -> moyenne sur 1 s -> niveau de danger.
+  Balise ZONE     (det + RSSI) -> dans le couloir si elle est à moins de 4 m (seuils tirés des mesures).
+  Présentation épurée :
     - un anneau dont la couleur et le remplissage montrent la proximité
     - un seul mot au centre : LOIN / PROCHE / OBSTACLE
   Son :
     LOIN        -> silence
     PROCHE      -> bip lent
     TRES PROCHE -> bip rapide + voix « Obstacle ! » (au plus toutes les 6 s)
+  Zone (couloir), pas de bip :
+    entrée -> « Vous êtes dans le couloir. »     sortie -> « Vous n'êtes plus dans le couloir. »
   Toucher l'écran = couper / remettre le son.
 */
 #include <M5Unified.h>
@@ -35,6 +39,7 @@ const int N_VOTE = 5;                             // moyenne des probabilités s
 const uint32_t PAUSE_VOIX_MS = 4000;
 const uint32_t REPETE_MEME_MS = 6000;
 const int CANAL_VOIX = 0, CANAL_BIP = 1;
+const int CONFIRMATION_ZONE = 10;                 // 10 x 200 ms = 2 s dans le même état avant d'annoncer
 
 const char* NOM_NIVEAU[3] = {"LOIN", "PROCHE", "TRES PROCHE"};
 const uint16_t COULEUR_NIVEAU[3] = {TFT_GREEN, TFT_ORANGE, TFT_RED};
@@ -174,7 +179,8 @@ void predire(const float* x, float* proba) {
 // construit les entrées dans le MÊME ordre que dans analyse_reseau.py
 int construire_entrees(float* x, const float* det, const float* rssi) {
   int n = 0;
-  x[n++] = det[0]; x[n++] = rssi[0]; x[n++] = det[1]; x[n++] = rssi[1];
+  if (UTILISE_ZONE) { x[n++] = det[0]; x[n++] = rssi[0]; }   // balise ZONE (plus utilisée par le réseau)
+  x[n++] = det[1]; x[n++] = rssi[1];                          // balise OBSTACLE
   if (UTILISE_HEURE) {
     float h = heure_decimale();
     x[n++] = sinf(2 * PI * h / 24); x[n++] = cosf(2 * PI * h / 24);
@@ -195,15 +201,16 @@ int phrase_precedente = -1;
 
 bool voix_en_cours() { return M5.Speaker.isPlaying(CANAL_VOIX); }
 
-void jouer(const uint8_t* wav, size_t taille, int id, bool forcer) {
-  if (!son || voix_en_cours()) return;
+bool jouer(const uint8_t* wav, size_t taille, int id, bool forcer) {
+  if (!son || voix_en_cours()) return false;
   uint32_t t = millis();
-  if (!forcer && t - derniere_voix < PAUSE_VOIX_MS) return;
-  if (!forcer && id == phrase_precedente && t - derniere_meme < REPETE_MEME_MS) return;
+  if (!forcer && t - derniere_voix < PAUSE_VOIX_MS) return false;
+  if (!forcer && id == phrase_precedente && t - derniere_meme < REPETE_MEME_MS) return false;
   M5.Speaker.playWav(wav, taille, 1, CANAL_VOIX, true);
   derniere_voix = t;
   if (id != phrase_precedente || t - derniere_meme >= REPETE_MEME_MS) derniere_meme = t;
   phrase_precedente = id;
+  return true;
 }
 
 void bip_niveau(int niveau) {
@@ -221,6 +228,8 @@ int W, H;
 float det_v[NB_BALISES], rssi_v[NB_BALISES], proba_moy[3] = {1, 0, 0};
 int niveau = 0;
 bool perdu = false;
+bool dans_zone = false;
+int zone_demo = -1;       // capture : "ZONE 1" = affiché dans le couloir, "ZONE -1" = normal
 
 // --- palette sobre (fond sombre, une seule couleur forte selon le niveau)
 #define RGB(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
@@ -260,6 +269,14 @@ void dessiner() {
   ecran.setTextDatum(middle_center);
   ecran.setTextColor(DOUX);
   ecran.drawString("T A B - G E O L O C", cx, 90);
+  bool zone_affichee = (zone_demo >= 0) ? (zone_demo == 1) : dans_zone;
+  if (zone_affichee) {                             // étiquette discrète quand on est dans le couloir
+    const int lz = 300, hz = 52, yz = 150;
+    ecran.fillRoundRect(cx - lz / 2, yz, lz, hz, hz / 2, PISTE);
+    ecran.fillCircle(cx - lz / 2 + 32, yz + hz / 2, 7, TEINTE[0]);
+    ecran.setTextColor(TEXTE);
+    ecran.drawString("Dans le couloir", cx + 14, yz + hz / 2);
+  }
 
   // anneau : piste grise + arc coloré proportionnel à la proximité
   float proximite = constrain(0.5f * proba_moy[1] + proba_moy[2], 0.0f, 1.0f);
@@ -334,6 +351,7 @@ void lire_commandes() {
   if (c == "CAPTURE") envoyer_ecran();
   else if (c == "QUI") Serial.println("# QUI Tab5_IA_v2");
   else if (c.startsWith("DEMO ")) niveau_demo = c.substring(5).toInt();
+  else if (c.startsWith("ZONE ")) zone_demo = c.substring(5).toInt();
 }
 
 // ============================================================ SETUP / LOOP
@@ -342,6 +360,8 @@ float historique[N_VOTE][3];
 int n_hist = 0, i_hist = 0;
 uint32_t derniere_balise = 0;
 bool deja_perdu = false;
+int compte_zone = 0;      // nombre de mesures de suite qui disent le contraire de l'état actuel
+int annonce_zone = 0;     // phrase à dire : 1 = entrée, 2 = sortie, 0 = rien
 
 void setup() {
   M5.begin();
@@ -365,7 +385,7 @@ void setup() {
   scan->setInterval(100);
   scan->setWindow(99);
   scan->start(0, nullptr, false);
-  Serial.println("temps_ms;det1;rssi1;det2;rssi2;p_loin;p_proche;p_tres_proche;niveau");
+  Serial.println("temps_ms;det1;rssi1;det2;rssi2;p_loin;p_proche;p_tres_proche;niveau;couloir");
 }
 
 uint32_t dernier = 0, dernier_dessin = 0, dernier_controle = 0;
@@ -409,14 +429,28 @@ void loop() {
       for (int k = 0; k < 3; k++) proba_moy[k] = P[niveau][k];
     }
 
-    // 4) voix : quand le danger augmente, puis rappel régulier tant qu'il dure
+    // 4) zone (couloir) : balise ZONE à moins de 4 m <=> RSSI au-dessus du RSSI mesuré à 4 m.
+    //    Deux seuils (entrée / sortie) et 2 s de confirmation pour ne pas annoncer en boucle à la limite.
+    bool mesure_dedans = dans_zone ? (rssi_v[0] >= SEUIL_ZONE_SORTIE) : (rssi_v[0] >= SEUIL_ZONE_ENTREE);
+    if (mesure_dedans != dans_zone) compte_zone++; else compte_zone = 0;
+    if (compte_zone >= CONFIRMATION_ZONE) {
+      dans_zone = mesure_dedans;
+      compte_zone = 0;
+      annonce_zone = dans_zone ? 1 : 2;
+      Serial.printf("# zone : %s\n", dans_zone ? "entree dans le couloir" : "sortie du couloir");
+    }
+    if (!son) annonce_zone = 0;                    // son coupé : pas d'annonce en retard
+
+    // 5) voix : l'annonce du couloir passe en priorité (elle attend la fin d'une phrase en cours)
     if (niveau_demo >= 0) { /* pas de son pendant une capture */ }
+    else if (annonce_zone == 1) { if (jouer(voix_couloir_entree, sizeof(voix_couloir_entree), 4, true)) annonce_zone = 0; }
+    else if (annonce_zone == 2) { if (jouer(voix_couloir_sortie, sizeof(voix_couloir_sortie), 5, true)) annonce_zone = 0; }
     else if (perdu && !deja_perdu) { deja_perdu = true; jouer(voix_perdu, sizeof(voix_perdu), 3, true); }
     else if (!perdu && niveau == 2) jouer(voix_obstacle, sizeof(voix_obstacle), 2, false);   // « Obstacle ! »
     if (niveau != ancien) Serial.printf("# niveau : %s -> %s\n", NOM_NIVEAU[ancien], NOM_NIVEAU[niveau]);
 
-    Serial.printf("%lu;%d;%.1f;%d;%.1f;%.3f;%.3f;%.3f;%s\n", (unsigned long)millis(), (int)det_v[0], rssi_v[0],
-                  (int)det_v[1], rssi_v[1], proba_moy[0], proba_moy[1], proba_moy[2], NOM_NIVEAU[niveau]);
+    Serial.printf("%lu;%d;%.1f;%d;%.1f;%.3f;%.3f;%.3f;%s;%d\n", (unsigned long)millis(), (int)det_v[0], rssi_v[0],
+                  (int)det_v[1], rssi_v[1], proba_moy[0], proba_moy[1], proba_moy[2], NOM_NIVEAU[niveau], (int)dans_zone);
   }
 
   bip_niveau((perdu || niveau_demo >= 0) ? 0 : niveau);   // le bip indique le niveau en continu

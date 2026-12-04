@@ -42,6 +42,7 @@ NIVEAUX = ["LOIN", "PROCHE", "TRES PROCHE"]
 
 # Les jeux d'entrées comparés (le programme répond à : "faut-il ajouter l'heure ? la température ?")
 JEUX_ENTREES = {
+    "Balise obstacle seule":    ["det2", "rssi2"],
     "4 infos (det + RSSI)":     ["det1", "rssi1", "det2", "rssi2"],
     "4 infos + heure":          ["det1", "rssi1", "det2", "rssi2", "h_sin", "h_cos"],
     "4 infos + température":    ["det1", "rssi1", "det2", "rssi2", "temperature"],
@@ -51,7 +52,9 @@ JEUX_ENTREES = {
 # On impose les 4 infos : pendant la collecte, l'heure et la température changeaient EN MÊME TEMPS que la
 # distance (distances faites dans l'ordre, Tab5 qui refroidit). Le réseau apprendrait "tard = loin",
 # ce qui est faux en utilisation réelle. Les autres jeux restent dans la comparaison, pour le montrer.
-ENTREES_RETENUES = "4 infos (det + RSSI)"
+# Depuis la détection de la zone (couloir), la balise ZONE bouge : le réseau ne doit plus dépendre d'elle.
+# Le réseau ne garde que la balise OBSTACLE ; les 2 infos de la balise ZONE servent à la détection du couloir.
+ENTREES_RETENUES = "Balise obstacle seule"
 
 # Les architectures comparées : neurones par couche cachée
 COUCHES = [(4,), (8,), (16,), (8, 8), (16, 8)]
@@ -59,7 +62,7 @@ ACTIVATIONS = ["relu", "tanh"]
 
 DOSSIER_MESURES = "mesures"
 DOSSIER_RESULTATS = "resultats"
-FICHIERS_MODELE = [os.path.join("Tab5_IA_v1", "modele.h"), os.path.join("Tab5_IA_v2", "modele.h")]   # rendu 1 et rendu final
+FICHIERS_MODELE = [os.path.join("Tab5_IA_v2", "modele.h")]   # rendu final (le rendu 1 garde son ancien modèle)
 FICHIER_MODELE = FICHIERS_MODELE[0]
 COLONNES = ["session", "temps_ms", "distance_m", "det1", "rssi1", "det2", "rssi2", "heure", "temperature"]
 
@@ -183,9 +186,14 @@ def ecrans():
         etats = [(None, "ecran")]
         if programme.startswith("Tab5_IA"):
             etats = [(0, "loin"), (1, "proche"), (2, "tres_proche"), (-1, "reel")]
+        if programme == "Tab5_IA_v2":
+            etats.insert(3, ("couloir", "couloir"))
         for niveau, nom in etats:
-            if niveau is not None:
-                s.write(b"DEMO %d\n" % niveau)
+            if niveau == "couloir":
+                s.write(b"DEMO 0\nZONE 1\n")         # LOIN + dans le couloir
+                time.sleep(1.5)
+            elif niveau is not None:
+                s.write(b"ZONE -1\nDEMO %d\n" % niveau)
                 time.sleep(1.5)                       # le temps que l'écran soit redessiné
             s.reset_input_buffer()
             s.write(b"CAPTURE\n")
@@ -207,7 +215,7 @@ def ecrans():
             image_rgb565(donnees, w, h).save(chemin)
             print("  capture enregistrée : %s" % chemin)
         if len(etats) > 1:
-            s.write(b"DEMO -1\n")                    # retour au fonctionnement normal
+            s.write(b"ZONE -1\nDEMO -1\n")          # retour au fonctionnement normal
 
 
 # ================================================================== 1) CAPTURE
@@ -417,12 +425,17 @@ def analyse():
     ax.set_title("Apprentissage du réseau choisi"); ax.grid(alpha=0.3)
     fig.tight_layout(); fig.savefig(os.path.join(DOSSIER_RESULTATS, "courbe_apprentissage.png"), dpi=130); plt.close(fig)
 
+    choix = choix.copy()
+    choix["d_max"] = df["distance_m"].max()
+    choix["rssi_d_max"] = df.loc[df["distance_m"] == choix["d_max"], "rssi2"].values
     exporter(norm, mlp, cols, act, choix)
+    print("Zone (couloir) : RSSI a %.1f m -> entree si >= %.1f dBm, sortie si < %.1f dBm"
+          % (choix["d_max"], np.median(choix["rssi_d_max"]), np.quantile(choix["rssi_d_max"], 0.05)))
     print("\nRéseau choisi : entrées = %s | couches cachées = %s | activation = %s | %d paramètres"
           % (choix["entrees"], couches, act, choix["nb_parametres"]))
     print("Précision sur des enregistrements jamais vus : %.1f %% (± %.1f)" % (100 * choix["precision_moy"], 100 * choix["precision_ecart"]))
     print("Fichiers créés : %s/comparaison.csv, comparaison.png, matrice_confusion.png, courbe_apprentissage.png" % DOSSIER_RESULTATS)
-    print("                 %s  (rendu 1 et rendu final)" % ", ".join(FICHIERS_MODELE))
+    print("                 %s  (rendu final)" % ", ".join(FICHIERS_MODELE))
     time.sleep(0.5)
     capture_ecran("analyse_reseau_resultats")
 
@@ -443,9 +456,17 @@ def exporter(norm, mlp, cols, act, choix):
     lignes.append("const int N_COUCHES = %d;   // nombre de calculs (couches cachées + sortie)" % len(mlp.coefs_))
     lignes.append("const int TAILLES[%d] = {%s};" % (len(tailles), ", ".join(map(str, tailles))))
     lignes.append("const bool ACTIVATION_RELU = %s;   // sinon tanh" % ("true" if act == "relu" else "false"))
+    lignes.append("const bool UTILISE_ZONE = %s;   // balise ZONE dans les entrées du réseau ?" % ("true" if "rssi1" in cols else "false"))
     lignes.append("const bool UTILISE_HEURE = %s;" % ("true" if "h_sin" in cols else "false"))
     lignes.append("const bool UTILISE_TEMPERATURE = %s;" % ("true" if "temperature" in cols else "false"))
     lignes.append("const float SEUIL_TRES_PROCHE_M = %.2ff, SEUIL_PROCHE_M = %.2ff;" % (SEUIL_TRES_PROCHE, SEUIL_PROCHE))
+    # Zone (couloir) : on est dans la zone à moins de la distance maximale mesurée (4 m).
+    # Seuils tirés des mêmes mesures : RSSI de la balise à cette distance.
+    d_max = choix["d_max"]; r = choix["rssi_d_max"]
+    lignes.append("// zone : dans le couloir si la balise ZONE est à moins de %.1f m (distance max mesurée)" % d_max)
+    lignes.append("// entrée = RSSI médian mesuré à %.1f m ; sortie = 5 %% des mesures à %.1f m (évite les allers-retours)" % (d_max, d_max))
+    lignes.append("const float DISTANCE_ZONE_M = %.2ff;" % d_max)
+    lignes.append("const float SEUIL_ZONE_ENTREE = %.1ff, SEUIL_ZONE_SORTIE = %.1ff;" % (np.median(r), np.quantile(r, 0.05)))
     lignes.append("// normalisation : x_norm = (x - MOYENNE) / ECART")
     texte = "\n".join(lignes) + "\n"
     texte += tableau_c("MOYENNE", norm.mean_) + tableau_c("ECART", norm.scale_)
