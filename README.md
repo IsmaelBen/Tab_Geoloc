@@ -79,7 +79,7 @@ Autres programmes du Tab5, gardés pour suivre la démarche :
 
 ## Spécifications radio
 
-Documents complets dans `docs/specs/` (spec Excel, document Word, notes de justification).
+Documents complets (version 2.0, même mise en page que le rapport) dans [`docs/specs/`](docs/specs/) : spécification Word et Excel + notes de justification, pour la liaison BLE (système final) et la liaison Wi-Fi (premier prototype).
 
 | Paramètre | Valeur |
 |---|---|
