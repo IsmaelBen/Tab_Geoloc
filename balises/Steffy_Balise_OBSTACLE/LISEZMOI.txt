@@ -1,0 +1,30 @@
+TAB-Geoloc - Codes de la supervision a distance
+Chaine : Tab5 -> Wi-Fi -> MQTT (Mosquitto, port 1883) -> Node-RED -> site web
+
+01_Tab5/TAB_Geoloc_Test_MQTT.ino
+   Programme de test du Tab5 (Arduino IDE, carte M5Tab5, bibliotheques M5Unified,
+   M5GFX, PubSubClient). Il envoie un etat toutes les 2 s sur
+   tabgeoloc/usager/01/etat (message retenu, testament "hors_ligne") et ecoute
+   tabgeoloc/usager/01/commande ("sonner" : bip a 1500 Hz).
+   A remplir avant de televerser : nom du Wi-Fi, mot de passe, IPv4 du PC.
+   Les valeurs du fichier sont des exemples a remplacer.
+
+02_Node-RED/TAB_Geoloc_Supervision_flow_v2.json
+   Flux Node-RED complet a importer (menu, Import, puis Deploy).
+   Le site s'ouvre sur http://localhost:1880/supervision
+02_Node-RED/f_maj.js    Fonction : range le dernier etat de chaque Tab5 en memoire et
+                        tient le journal des evenements (60 au maximum).
+02_Node-RED/f_data.js   Fonction : prepare les donnees de la page (age du dernier
+                        message, silence de plus de 10 s, usagers proches = meme
+                        zone et en ligne, 15 derniers evenements).
+02_Node-RED/f_cmd.js    Fonction : transforme un clic du site (sonner, arret, trajet)
+                        en commande MQTT sur le topic de l'usager.
+02_Node-RED/page2.html  Page web de supervision (deja integree au flux).
+
+03_Simulation/TAB_Geoloc_Simulation_usager02.bat
+   Script Windows qui simule un second Tab5 (usager 02) avec mosquitto_pub.
+   L'usager 01 est le vrai Tab5. Cinq phases d'environ 10 s : zone 2, zone 1
+   (usagers proches), obstacle, batterie faible, hors ligne.
+
+Limites : un seul Tab5 reel, usager 02 simule, zone fixe dans le programme de
+test, broker sans mot de passe ni chiffrement (reseau local de test).

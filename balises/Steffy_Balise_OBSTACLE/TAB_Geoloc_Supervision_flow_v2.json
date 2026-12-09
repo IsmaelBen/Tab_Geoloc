@@ -1,0 +1,298 @@
+[
+  {
+    "id": "tab1",
+    "type": "tab",
+    "label": "Supervision TAB-Geoloc",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "broker1",
+    "type": "mqtt-broker",
+    "name": "Mosquitto local",
+    "broker": "127.0.0.1",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "c1",
+    "type": "comment",
+    "z": "tab1",
+    "name": "Reception des etats des Tab5 (MQTT)",
+    "info": "",
+    "x": 190,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "in1",
+    "type": "mqtt in",
+    "z": "tab1",
+    "name": "",
+    "topic": "tabgeoloc/usager/+/etat",
+    "qos": "0",
+    "datatype": "auto-detect",
+    "broker": "broker1",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 80,
+    "wires": [
+      [
+        "f1",
+        "d1"
+      ]
+    ]
+  },
+  {
+    "id": "f1",
+    "type": "function",
+    "z": "tab1",
+    "name": "Memoriser usagers + journal",
+    "func": "// Range le dernier etat de chaque Tab5 et tient un journal des evenements.\n// Tout reste en memoire (aucun historique de trajet, effacé au redemarrage de Node-RED).\nconst NOMS = { obstacle: 'obstacle proche', signal_perdu: 'signal des balises perdu', batterie_faible: 'batterie faible', hors_ligne: 'hors ligne' };\nconst GRAVE = { obstacle: 'bad', signal_perdu: 'warn', batterie_faible: 'warn', hors_ligne: 'bad' };\n\nlet users = flow.get('users') || {};\nlet journal = flow.get('journal') || [];\n\nlet p = msg.payload;\nif (typeof p === 'string') {\n    try { p = JSON.parse(p); } catch (e) { return null; }\n}\nif (typeof p !== 'object' || p === null) { return null; }\nconst id = String(p.usager || msg.topic.split('/')[2]);\np.usager = id;\n\nfunction log(type, texte) {\n    journal.push({ t: Date.now(), type: type, texte: texte });\n    if (journal.length > 60) { journal.shift(); }\n}\n\nfunction paires(us) {\n    const l = Object.values(us).filter(u => u.zone !== undefined && u.etat !== 'hors_ligne');\n    const r = {};\n    for (let i = 0; i < l.length; i++) {\n        for (let j = i + 1; j < l.length; j++) {\n            if (l[i].zone === l[j].zone) {\n                const k = [l[i].usager, l[j].usager].sort().join(' et ');\n                r[k] = l[i].zone;\n            }\n        }\n    }\n    return r;\n}\n\nconst avant = users[id];\nconst paresAvant = paires(users);\nconst apres = Object.assign({}, avant || {}, p, { maj: Date.now() });\nusers[id] = apres;\n\nif (!avant) {\n    log('info', 'Usager ' + id + ' : connecté');\n} else {\n    const ea = avant.etat;\n    const en = apres.etat;\n    if (ea !== en) {\n        if (NOMS[en]) {\n            log(GRAVE[en], 'Usager ' + id + ' : ' + NOMS[en]);\n        } else if (NOMS[ea]) {\n            log('ok', 'Usager ' + id + ' : retour à la normale');\n        }\n    }\n    if (avant.zone !== undefined && apres.zone !== undefined && avant.zone !== apres.zone) {\n        log('info', 'Usager ' + id + ' : entre en zone ' + apres.zone);\n    }\n    if (apres.batterie !== undefined && apres.batterie < 20 &&\n        (avant.batterie === undefined || avant.batterie >= 20) && en !== 'batterie_faible') {\n        log('warn', 'Usager ' + id + ' : batterie faible (' + apres.batterie + ' %)');\n    }\n}\n\nconst paresApres = paires(users);\nObject.keys(paresApres).forEach(k => {\n    if (!(k in paresAvant)) { log('info', 'Usagers ' + k + ' : dans la même zone (' + paresApres[k] + ')'); }\n});\nObject.keys(paresAvant).forEach(k => {\n    if (!(k in paresApres)) { log('info', 'Usagers ' + k + ' : plus dans la même zone'); }\n});\n\nflow.set('users', users);\nflow.set('journal', journal);\nreturn null;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 80,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "d1",
+    "type": "debug",
+    "z": "tab1",
+    "name": "Messages recus",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 430,
+    "y": 130,
+    "wires": []
+  },
+  {
+    "id": "c2",
+    "type": "comment",
+    "z": "tab1",
+    "name": "Donnees JSON pour la page : /data",
+    "info": "",
+    "x": 170,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "h1",
+    "type": "http in",
+    "z": "tab1",
+    "name": "",
+    "url": "/data",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 120,
+    "y": 240,
+    "wires": [
+      [
+        "f2"
+      ]
+    ]
+  },
+  {
+    "id": "f2",
+    "type": "function",
+    "z": "tab1",
+    "name": "Preparer les donnees",
+    "func": "// Prepare les donnees pour la page : age du dernier message, silence, usagers proches, journal.\nconst users = flow.get('users') || {};\nconst journal = flow.get('journal') || [];\nconst now = Date.now();\nconst liste = Object.values(users).map(u => Object.assign({}, u, { age_s: Math.round((now - u.maj) / 1000) }));\nliste.sort((a, b) => String(a.usager).localeCompare(String(b.usager)));\nliste.forEach(u => {\n    u.silencieux = (u.age_s > 10 && u.etat !== 'hors_ligne');\n    u.proches = liste\n        .filter(o => o.usager !== u.usager && o.zone !== undefined && o.zone === u.zone &&\n                     o.etat !== 'hors_ligne' && u.etat !== 'hors_ligne')\n        .map(o => o.usager);\n});\nmsg.payload = { maintenant: new Date(now).toISOString(), usagers: liste, journal: journal.slice(-15).reverse() };\nmsg.headers = { 'Content-Type': 'application/json' };\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 240,
+    "wires": [
+      [
+        "r1"
+      ]
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "http response",
+    "z": "tab1",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 560,
+    "y": 240,
+    "wires": []
+  },
+  {
+    "id": "c3",
+    "type": "comment",
+    "z": "tab1",
+    "name": "Page web : http://localhost:1880/supervision",
+    "info": "",
+    "x": 200,
+    "y": 320,
+    "wires": []
+  },
+  {
+    "id": "h2",
+    "type": "http in",
+    "z": "tab1",
+    "name": "",
+    "url": "/supervision",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 140,
+    "y": 360,
+    "wires": [
+      [
+        "t1"
+      ]
+    ]
+  },
+  {
+    "id": "t1",
+    "type": "template",
+    "z": "tab1",
+    "name": "Page de supervision",
+    "field": "payload",
+    "fieldType": "msg",
+    "format": "html",
+    "syntax": "plain",
+    "template": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Supervision TAB-Géoloc</title>\n<style>\n  :root { --bg:#eef2f6; --card:#fff; --txt:#1b2733; --mut:#66788a; --line:#e2e8ee; --nav:#0f2438;\n          --ok:#1e8e4e; --warn:#d98300; --bad:#c62828; --info:#1f6feb; --off:#5f6b76; }\n  * { box-sizing:border-box; }\n  body { margin:0; font-family:\"Segoe UI\", system-ui, Arial, sans-serif; background:var(--bg); color:var(--txt); }\n  header { background:var(--nav); color:#fff; padding:12px 24px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }\n  .marque { display:flex; align-items:baseline; gap:10px; }\n  .marque b { font-size:20px; letter-spacing:.3px; }\n  .marque span { font-size:13px; opacity:.75; }\n  .puces { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }\n  .puce { font-size:12px; padding:4px 10px; border-radius:12px; background:rgba(255,255,255,.12); }\n  .puce i { display:inline-block; width:8px; height:8px; border-radius:50%; background:#3ddc84; margin-right:6px; }\n  .puce.hs i { background:#ff5252; }\n  .heure { font-size:14px; opacity:.9; font-variant-numeric:tabular-nums; }\n  main { max-width:1240px; margin:18px auto; padding:0 16px; }\n  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; }\n  .kpi { background:var(--card); border-radius:10px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,36,56,.08); border-top:4px solid var(--info); }\n  .kpi.ok { border-color:var(--ok); } .kpi.warn { border-color:var(--warn); } .kpi.bad { border-color:var(--bad); }\n  .kpi .v { font-size:28px; font-weight:600; line-height:1.1; }\n  .kpi .l { font-size:12px; color:var(--mut); margin-top:4px; }\n  .grille { display:grid; grid-template-columns:1.5fr 1fr; gap:14px; margin-top:14px; }\n  @media (max-width:900px) { .grille { grid-template-columns:1fr; } }\n  .carte { background:var(--card); border-radius:10px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,36,56,.08); }\n  .carte h2 { margin:0 0 10px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }\n  .carte h2 small { font-weight:400; color:var(--mut); font-size:12px; }\n  svg { width:100%; height:auto; display:block; }\n  .alerte { border-left:5px solid var(--info); background:#f7f9fb; border-radius:6px; padding:8px 12px; margin-bottom:8px; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:10px; }\n  .alerte.bad { border-color:var(--bad); background:#fdf3f3; } .alerte.warn { border-color:var(--warn); background:#fff8ee; }\n  .alerte.ok { border-color:var(--ok); color:var(--mut); }\n  table { width:100%; border-collapse:collapse; }\n  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); font-size:13.5px; white-space:nowrap; }\n  th { color:var(--mut); font-size:12px; font-weight:600; background:#f4f7fa; }\n  .tableau { overflow-x:auto; }\n  .pastille { display:inline-block; padding:3px 10px; border-radius:12px; color:#fff; font-size:12px; font-weight:600; }\n  .normal, .test, .en_ligne { background:var(--ok); } .obstacle { background:var(--bad); }\n  .signal_perdu, .batterie_faible, .silencieux { background:var(--warn); } .hors_ligne { background:var(--off); }\n  .barre { width:60px; height:7px; background:var(--line); border-radius:4px; display:inline-block; vertical-align:middle; margin-right:6px; overflow:hidden; }\n  .barre i { display:block; height:100%; background:var(--ok); } .barre.faible i { background:var(--bad); }\n  button { font:inherit; font-size:12.5px; border:0; border-radius:6px; padding:5px 10px; cursor:pointer; background:var(--nav); color:#fff; margin-right:4px; }\n  button:hover { background:#1d4066; } button.sec { background:#e7edf3; color:var(--txt); } button.sec:hover { background:#d8e1ea; }\n  button:disabled { opacity:.4; cursor:not-allowed; }\n  .journal { list-style:none; margin:0; padding:0; max-height:260px; overflow-y:auto; }\n  .journal li { display:flex; gap:10px; padding:6px 0; border-bottom:1px solid var(--line); font-size:13.5px; }\n  .journal time { color:var(--mut); font-variant-numeric:tabular-nums; min-width:68px; }\n  .journal .p { width:9px; height:9px; border-radius:50%; margin-top:6px; flex:none; background:var(--info); }\n  .journal .p.ok { background:var(--ok); } .journal .p.warn { background:var(--warn); } .journal .p.bad { background:var(--bad); } .journal .p.cmd { background:#7a4fd6; }\n  .vide { padding:18px; text-align:center; color:var(--mut); }\n  #toast { position:fixed; bottom:20px; right:20px; background:var(--nav); color:#fff; padding:10px 16px; border-radius:8px; opacity:0; transition:opacity .3s; font-size:14px; pointer-events:none; }\n  #toast.on { opacity:1; }\n  footer { max-width:1240px; margin:18px auto 30px; padding:0 16px; color:var(--mut); font-size:12px; line-height:1.5; }\n</style>\n</head>\n<body>\n<header>\n  <div class=\"marque\"><b>TAB-Géoloc</b><span>Supervision à distance des usagers</span></div>\n  <div class=\"puces\">\n    <span class=\"puce\" id=\"puceServeur\"><i></i>Serveur MQTT</span>\n    <span class=\"puce\" id=\"puceDonnees\">Données : --</span>\n    <span class=\"heure\" id=\"heure\">--</span>\n  </div>\n</header>\n\n<main>\n  <section class=\"kpis\" id=\"kpis\"></section>\n\n  <div class=\"grille\">\n    <section class=\"carte\">\n      <h2>Plan du bâtiment <small>Position = zone de la balise la plus forte</small></h2>\n      <div id=\"plan\"></div>\n    </section>\n    <section class=\"carte\">\n      <h2>Alertes en cours</h2>\n      <div id=\"alertes\"></div>\n    </section>\n  </div>\n\n  <section class=\"carte\" style=\"margin-top:14px\">\n    <h2>Usagers (Tab5)</h2>\n    <div class=\"tableau\" id=\"usagers\"></div>\n  </section>\n\n  <section class=\"carte\" style=\"margin-top:14px\">\n    <h2>Journal des événements <small>Alertes et ordres uniquement, en mémoire</small></h2>\n    <ul class=\"journal\" id=\"journal\"></ul>\n  </section>\n</main>\n\n<footer>\n  Protection des données : pseudonymes uniquement, zone courante seulement, aucun historique de trajet conservé ; le journal ne contient que des alertes et des ordres, et il est effacé à l'arrêt du serveur.\n  Le guidage de l'usager reste autonome : il continue de fonctionner même si ce serveur est arrêté.\n</footer>\n<div id=\"toast\"></div>\n\n<script>\nvar NOMS_ETAT = { normal:'Normal', test:'Normal (test)', en_ligne:'En ligne', obstacle:'Obstacle proche', signal_perdu:'Signal perdu',\n                  batterie_faible:'Batterie faible', hors_ligne:'Hors ligne', silencieux:'Sans nouvelles' };\nvar COULEURS = { normal:'#1e8e4e', test:'#1e8e4e', en_ligne:'#1e8e4e', obstacle:'#c62828', signal_perdu:'#d98300',\n                 batterie_faible:'#d98300', hors_ligne:'#5f6b76', silencieux:'#d98300' };\n\nfunction echapper(t) {\n  return String(t).replace(/[&<>\"']/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '\"':'&quot;', \"'\":'&#39;' }[c]; });\n}\nfunction etatAffiche(u) { return (u.silencieux && u.etat !== 'hors_ligne') ? 'silencieux' : (u.etat || 'normal'); }\n\nfunction toast(texte) {\n  var t = document.getElementById('toast');\n  t.textContent = texte; t.className = 'on';\n  setTimeout(function () { t.className = ''; }, 2200);\n}\nfunction ordre(id, o) {\n  fetch('/commande?usager=' + encodeURIComponent(id) + '&ordre=' + encodeURIComponent(o), { method:'POST' })\n    .then(function () { toast('Ordre « ' + o + ' » envoyé à l\\'usager ' + id); rafraichir(); })\n    .catch(function () { toast('Échec de l\\'envoi'); });\n}\nfunction trajet(a, b) {\n  ordre(a, 'trajet'); ordre(b, 'trajet');\n}\n\nfunction construireAlertes(usagers) {\n  var al = [], vues = {};\n  usagers.forEach(function (u) {\n    if (u.etat === 'hors_ligne') al.push({ n:'bad', t:'Usager ' + u.usager + ' : hors ligne (Tab5 éteint ou hors de portée).' });\n    else if (u.silencieux) al.push({ n:'warn', t:'Usager ' + u.usager + ' : aucun message depuis ' + u.age_s + ' s.' });\n    if (u.etat === 'obstacle') al.push({ n:'bad', t:'Usager ' + u.usager + ' : obstacle proche (zone ' + u.zone + ').' });\n    if (u.etat === 'signal_perdu') al.push({ n:'warn', t:'Usager ' + u.usager + ' : signal des balises perdu.' });\n    if (u.batterie !== undefined && u.batterie < 20) al.push({ n:'warn', t:'Usager ' + u.usager + ' : batterie faible (' + u.batterie + ' %). À recharger.' });\n    (u.proches || []).forEach(function (o) {\n      var k = [u.usager, o].sort().join('-');\n      if (!vues[k]) {\n        vues[k] = 1;\n        al.push({ n:'', t:'Usagers ' + [u.usager, o].sort().join(' et ') + ' : dans la même zone (' + u.zone + ').',\n                  b:'<button class=\"sec\" onclick=\"trajet(\\'' + echapper(u.usager) + '\\',\\'' + echapper(o) + '\\')\">Proposer le trajet commun</button>' });\n      }\n    });\n  });\n  return al;\n}\n\nfunction dessinerKpis(usagers, alertes, dernierAge) {\n  var total = usagers.length;\n  var connectes = usagers.filter(function (u) { return u.etat !== 'hors_ligne' && !u.silencieux; }).length;\n  var paires = 0; usagers.forEach(function (u) { paires += (u.proches || []).length; }); paires = paires / 2;\n  var bats = usagers.filter(function (u) { return u.batterie !== undefined; }).map(function (u) { return u.batterie; });\n  var batMin = bats.length ? Math.min.apply(null, bats) : null;\n  var graves = alertes.filter(function (a) { return a.n === 'bad'; }).length;\n  var kp = [\n    { c: total && connectes === total ? 'ok' : (total ? 'warn' : ''), v: connectes + ' / ' + total, l: 'Usagers connectés' },\n    { c: graves ? 'bad' : (alertes.filter(function (a) { return a.n === 'warn'; }).length ? 'warn' : 'ok'), v: alertes.filter(function (a) { return a.n === 'bad' || a.n === 'warn'; }).length, l: 'Alertes actives' },\n    { c: '', v: paires, l: 'Rapprochements d\\'usagers' },\n    { c: batMin === null ? '' : (batMin < 20 ? 'bad' : 'ok'), v: batMin === null ? '—' : batMin + ' %', l: 'Batterie la plus faible' },\n    { c: dernierAge === null ? '' : (dernierAge > 10 ? 'warn' : 'ok'), v: dernierAge === null ? '—' : dernierAge + ' s', l: 'Dernier message reçu' }\n  ];\n  document.getElementById('kpis').innerHTML = kp.map(function (k) {\n    return '<div class=\"kpi ' + k.c + '\"><div class=\"v\">' + k.v + '</div><div class=\"l\">' + k.l + '</div></div>';\n  }).join('');\n}\n\nfunction dessinerPlan(usagers) {\n  var zones = [1, 2, 3];\n  usagers.forEach(function (u) { if (u.zone !== undefined && zones.indexOf(u.zone) < 0) zones.push(u.zone); });\n  zones.sort(function (a, b) { return a - b; });\n  var W = zones.length * 200 + 10, s = '<svg viewBox=\"0 0 ' + W + ' 235\" role=\"img\" aria-label=\"Plan du bâtiment\">';\n  zones.forEach(function (z, i) {\n    var x = 10 + i * 200;\n    var dedans = usagers.filter(function (u) { return u.zone === z && u.etat !== 'hors_ligne'; });\n    var obst = dedans.some(function (u) { return u.etat === 'obstacle'; });\n    var trait = obst ? '#c62828' : (dedans.length >= 2 ? '#1f6feb' : '#c9d3dd');\n    s += '<rect x=\"' + x + '\" y=\"10\" width=\"190\" height=\"215\" rx=\"10\" fill=\"#f7f9fb\" stroke=\"' + trait + '\" stroke-width=\"' + (obst || dedans.length >= 2 ? 3 : 1.5) + '\"/>';\n    s += '<text x=\"' + (x + 14) + '\" y=\"34\" font-size=\"15\" font-weight=\"600\" fill=\"#1b2733\">Zone ' + z + '</text>';\n    s += '<circle cx=\"' + (x + 172) + '\" cy=\"28\" r=\"6\" fill=\"#94a3b8\"/><text x=\"' + (x + 166) + '\" y=\"46\" font-size=\"9\" fill=\"#66788a\" text-anchor=\"end\">balise</text>';\n    dedans.forEach(function (u, k) {\n      var cx = x + 45 + (k % 3) * 50, cy = 100 + Math.floor(k / 3) * 56;\n      var col = COULEURS[etatAffiche(u)] || '#5f6b76';\n      s += '<circle cx=\"' + cx + '\" cy=\"' + cy + '\" r=\"21\" fill=\"' + col + '\"/>';\n      s += '<text x=\"' + cx + '\" y=\"' + (cy + 5) + '\" font-size=\"14\" font-weight=\"700\" fill=\"#fff\" text-anchor=\"middle\">' + echapper(u.usager) + '</text>';\n    });\n    if (obst) s += '<text x=\"' + (x + 95) + '\" y=\"212\" font-size=\"12\" font-weight=\"600\" fill=\"#c62828\" text-anchor=\"middle\">Obstacle signalé</text>';\n    else if (dedans.length >= 2) s += '<text x=\"' + (x + 95) + '\" y=\"212\" font-size=\"12\" font-weight=\"600\" fill=\"#1f6feb\" text-anchor=\"middle\">' + dedans.length + ' usagers proches</text>';\n    else if (!dedans.length) s += '<text x=\"' + (x + 95) + '\" y=\"212\" font-size=\"12\" fill=\"#8fa0b0\" text-anchor=\"middle\">Aucun usager</text>';\n  });\n  document.getElementById('plan').innerHTML = s + '</svg>';\n}\n\nfunction dessiner(d) {\n  var maintenant = new Date(d.maintenant);\n  document.getElementById('heure').textContent = maintenant.toLocaleDateString('fr-FR') + '  ' + maintenant.toLocaleTimeString('fr-FR');\n  document.getElementById('puceServeur').className = 'puce';\n  var usagers = d.usagers;\n  var ages = usagers.map(function (u) { return u.age_s; });\n  var dernier = ages.length ? Math.min.apply(null, ages) : null;\n  document.getElementById('puceDonnees').textContent = dernier === null ? 'Données : en attente' : 'Données : il y a ' + dernier + ' s';\n\n  var alertes = construireAlertes(usagers);\n  dessinerKpis(usagers, alertes, dernier);\n  dessinerPlan(usagers);\n\n  document.getElementById('alertes').innerHTML = alertes.length\n    ? alertes.map(function (a) { return '<div class=\"alerte ' + a.n + '\"><span>' + echapper(a.t) + '</span>' + (a.b || '') + '</div>'; }).join('')\n    : '<div class=\"alerte ok\">Aucune alerte.</div>';\n\n  if (!usagers.length) {\n    document.getElementById('usagers').innerHTML = '<div class=\"vide\">En attente des premiers messages des Tab5…</div>';\n  } else {\n    var lignes = usagers.map(function (u) {\n      var e = etatAffiche(u), hs = (u.etat === 'hors_ligne') ? ' disabled' : '';\n      var bat = (u.batterie !== undefined) ? '<span class=\"barre' + (u.batterie < 20 ? ' faible' : '') + '\"><i style=\"width:' + Math.max(0, Math.min(100, u.batterie)) + '%\"></i></span>' + echapper(u.batterie) + ' %' : '—';\n      return '<tr>'\n        + '<td><b>Usager ' + echapper(u.usager) + '</b></td>'\n        + '<td>' + (u.zone !== undefined ? 'Zone ' + echapper(u.zone) : '—') + '</td>'\n        + '<td><span class=\"pastille ' + echapper(e) + '\">' + echapper(NOMS_ETAT[e] || e) + '</span></td>'\n        + '<td>' + bat + '</td>'\n        + '<td>' + (u.temp !== undefined ? echapper(u.temp) + ' °C' : '—') + '</td>'\n        + '<td>' + (u.wifi_rssi !== undefined ? echapper(u.wifi_rssi) + ' dBm' : '—') + '</td>'\n        + '<td>' + ((u.proches && u.proches.length) ? echapper(u.proches.join(', ')) : '—') + '</td>'\n        + '<td>' + echapper(u.age_s) + ' s</td>'\n        + '<td><button' + hs + ' onclick=\"ordre(\\'' + echapper(u.usager) + '\\',\\'sonner\\')\">Faire sonner</button>'\n        + '<button class=\"sec\"' + hs + ' onclick=\"ordre(\\'' + echapper(u.usager) + '\\',\\'stop\\')\">Demander l\\'arrêt</button></td>'\n        + '</tr>';\n    }).join('');\n    document.getElementById('usagers').innerHTML =\n      '<table><thead><tr><th>Usager</th><th>Zone</th><th>État</th><th>Batterie</th><th>Température</th><th>Signal Wi-Fi</th><th>Usagers proches</th><th>Dernier message</th><th>Actions</th></tr></thead><tbody>' + lignes + '</tbody></table>';\n  }\n\n  document.getElementById('journal').innerHTML = (d.journal && d.journal.length)\n    ? d.journal.map(function (j) {\n        return '<li><time>' + new Date(j.t).toLocaleTimeString('fr-FR') + '</time><span class=\"p ' + echapper(j.type) + '\"></span><span>' + echapper(j.texte) + '</span></li>';\n      }).join('')\n    : '<li><span class=\"vide\" style=\"padding:6px 0\">Aucun événement pour le moment.</span></li>';\n}\n\nfunction rafraichir() {\n  fetch('/data').then(function (r) { return r.json(); }).then(dessiner).catch(function () {\n    document.getElementById('puceServeur').className = 'puce hs';\n    document.getElementById('puceDonnees').textContent = 'Serveur injoignable';\n  });\n}\nrafraichir();\nsetInterval(rafraichir, 2000);\n</script>\n</body>\n</html>\n",
+    "output": "str",
+    "x": 360,
+    "y": 360,
+    "wires": [
+      [
+        "r2"
+      ]
+    ]
+  },
+  {
+    "id": "r2",
+    "type": "http response",
+    "z": "tab1",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 560,
+    "y": 360,
+    "wires": []
+  },
+  {
+    "id": "c4",
+    "type": "comment",
+    "z": "tab1",
+    "name": "Ordres vers les Tab5 : sonner, arret, trajet commun",
+    "info": "",
+    "x": 200,
+    "y": 440,
+    "wires": []
+  },
+  {
+    "id": "h3",
+    "type": "http in",
+    "z": "tab1",
+    "name": "",
+    "url": "/commande",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 480,
+    "wires": [
+      [
+        "f3"
+      ]
+    ]
+  },
+  {
+    "id": "f3",
+    "type": "function",
+    "z": "tab1",
+    "name": "Envoyer un ordre",
+    "func": "// Envoie un ordre a un Tab5 : sonner, arret ou trajet commun.\nconst ORDRES = { sonner: 'sonner', stop: 'arret', trajet: 'trajet_propose' };\nconst q = (msg.req && msg.req.query) || {};\nconst id = String(q.usager || '').replace(/[^0-9A-Za-z_-]/g, '');\nconst ordre = ORDRES[q.ordre || 'sonner'];\nif (!id || !ordre) {\n    msg.statusCode = 400;\n    msg.payload = 'requete invalide';\n    return [null, msg];\n}\nconst journal = flow.get('journal') || [];\njournal.push({ t: Date.now(), type: 'cmd', texte: 'Ordre « ' + ordre + ' » envoyé à l\\'usager ' + id });\nif (journal.length > 60) { journal.shift(); }\nflow.set('journal', journal);\nmsg.payload = 'ok';\nreturn [{ topic: 'tabgeoloc/usager/' + id + '/commande', payload: ordre }, msg];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 330,
+    "y": 480,
+    "wires": [
+      [
+        "o1"
+      ],
+      [
+        "r3"
+      ]
+    ]
+  },
+  {
+    "id": "o1",
+    "type": "mqtt out",
+    "z": "tab1",
+    "name": "",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker1",
+    "x": 560,
+    "y": 460,
+    "wires": []
+  },
+  {
+    "id": "r3",
+    "type": "http response",
+    "z": "tab1",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 560,
+    "y": 510,
+    "wires": []
+  }
+]
