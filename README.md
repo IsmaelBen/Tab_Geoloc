@@ -112,6 +112,8 @@ Prérequis : Arduino IDE 2 avec le paquet de cartes M5Stack (3.3.x), les bibliot
 
 Le réseau de neurones décide du **niveau de danger** : `LOIN`, `PROCHE` ou `TRES PROCHE`.
 
+> **Comment fonctionne notre IA, en 5 diapos** (collecte avec le Tab5, contenu du réseau, apprentissage, test, mise dans le Tab5) : [`docs/presentation/TAB-Geoloc_IA_Fonctionnement.pptx`](docs/presentation/TAB-Geoloc_IA_Fonctionnement.pptx)
+
 **Entrées étudiées (4 informations, 2 par balise) :** balise détectée (1/0) et RSSI filtré. Le rendu final garde les 2 infos de la balise OBSTACLE pour le réseau ; les 2 infos de la balise ZONE servent à la détection du couloir.
 **Paramètres testés en plus :** l'heure (codée en sinus/cosinus) et la température.
 
